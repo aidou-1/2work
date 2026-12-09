@@ -178,7 +178,7 @@ function celebrer() {   // renvoie false si la séance est écourtée (moins de 
     ["fBilan", "fTrophees", "fRessenti", "fCharges", "fPartage"].forEach(id => $(id).innerHTML = ""); if (typeof finClub === "function") finClub(routine); return false;
   }
   const mn = Math.max(1, Math.round(sReel / 60)), n = mode === "souffle" ? (routine.blocs || []).length : mode === "tabata" ? cycles : new Set(ids).size;
-  const h = lireHist(); h.push({ j: jourCle(), hr: new Date().getHours(), k: routineCle, t: routine.titre, m: mode, s: sReel, n, c: routine.cat || routine.grp || "", b: routine.blessure ? 1 : 0, p: routine.prog ? 1 : 0, g: routine.gym || routine.salle ? 1 : 0, tb: routine.tbt ? 1 : 0, nv: routine.niv || "", e: mode === "tabata" || mode === "souffle" ? [] : ids.slice(0, 30), ...(fc.n && { fc: Math.round(fc.somme / fc.n), fcMax: fc.max }) });
+  const h = lireHist(); h.push({ j: jourCle(), hr: new Date().getHours(), k: routineCle, t: routine.titre, m: mode, s: sReel, n, c: routine.cat || routine.grp || "", b: routine.blessure ? 1 : 0, p: routine.prog ? 1 : 0, g: routine.gym || routine.salle ? 1 : 0, tb: routine.tbt ? 1 : 0, nv: routine.niv || "", e: mode === "tabata" || mode === "souffle" ? [] : ids.slice(0, 30), ...(routine.v != null && { v: routine.v }), ...(fc.n && { fc: Math.round(fc.somme / fc.n), fcMax: fc.max }) });
   if (!stocker("historique", JSON.stringify(h.slice(-3000)))) setTimeout(() => alert(L("⚠️ Mémoire du téléphone pleine : cette séance n’a pas pu être enregistrée. Sauvegarde ton suivi (Réglages → Mes données) puis libère de la place.", "⚠️ Phone storage full: this workout could not be saved. Back up your progress (Settings → My data) then free some space.")), 1500);
   if (routine.prog) progTerminer(routine.prog, routine.progI, routine.sautes);
   if (typeof compter === "function") { if (routine.s1) s1Valider(routine.s1); compter("seance", "seance_" + (mode === "tabata" ? "tabata" : routine.cat || routine.grp || routineCle)); }
@@ -193,7 +193,7 @@ function celebrer() {   // renvoie false si la séance est écourtée (moins de 
   setTimeout(() => $("fBilan").querySelectorAll("b").forEach(b => compteur(b, +b.dataset.v)), 800);
   $("fTrophees").innerHTML = blocGain() + neufs.map((t, k) => `<div class="nouveau-trophee" style="--k:${k}">${medaille(t, "n")}<div><small>${L("Nouveau badge", "New badge")}</small><b>${L(t[1], t[2])}</b><span>${L(t[3], t[4])}</span></div></div>`).join("");
   if (fc.n) $("fSub").textContent += " ❤️ " + L(`${Math.round(fc.somme / fc.n)} bpm en moyenne, ${fc.max} au maximum.`, `${Math.round(fc.somme / fc.n)} bpm on average, ${fc.max} max.`);
-  $("fRessenti").innerHTML = blocRessenti() + blocProchaine(); brancherRessenti(); brancherEffort(); brancherProchaine();
+  $("fRessenti").innerHTML = blocRessenti() + blocProchaine() + blocAvis(); brancherRessenti(); brancherEffort(); brancherProchaine(); brancherAvis();
   $("fCharges").innerHTML = formCharges(); brancherCharges();
   $("fPartage").innerHTML = blocPartage(); brancherPartage();
   if ((h.length <= 3 || (h.length % 10 === 0 && h.length < 3000)) && typeof installee === "function" && !installee() && /^https?:/.test(location.protocol)) {   // premières séances (puis toutes les 10) : le bon moment pour proposer l'installation
@@ -268,7 +268,7 @@ function creerSeance() {   // nouvelle séance vierge : on ouvre directement la 
 }
 function majFavoris() {
   Object.keys(ROUTINES).filter(k => k.startsWith("fav_")).forEach(k => delete ROUTINES[k]);
-  lireFav().forEach(f => { const b = ROUTINES[f.base]; if (!b) return;
+  lireFav().forEach(f => { const b = !f.sp && ROUTINES[f.base]; if (!b) return;   // favori d'une séance de sport : relancé tel quel (lancerSp), sans copie
     ROUTINES["fav_" + f.id] = { ...b, fav: f.id, base: f.base, titre: propre(f.nom), titreFr: propre(f.nom), detail: b.detail, exercices: f.ids.filter(i => EXERCICES[i]) };
     CONSEILLES["fav_" + f.id] = CONSEILLES[f.base] || f.ids; });
 }
@@ -296,8 +296,9 @@ function vueFavoris() {
   const c = $("choicesF"), fs = lireFav(); c.innerHTML = "";
   bouton(c, L("+ Créer une nouvelle séance", "+ Create a new workout"), L("Choisis tes exercices parmi tous ceux de l’appli", "Pick your exercises from all those in the app"), "#E11D48", () => creerSeance());
   if (!fs.length) c.insertAdjacentHTML("beforeend", `<p class="vide">${L("Aucune séance enregistrée pour l’instant. Crée la tienne, ou touche « ☆ Enregistrer » dans l’aperçu de n’importe quelle séance.", "No saved workouts yet. Create your own, or tap “☆ Save” in any workout preview.")}</p>`);
-  fs.forEach(f => { const r = ROUTINES["fav_" + f.id]; if (!r) return;
-    bouton(c, propre(f.nom), (f.base === "perso" ? L("Séance perso", "Custom workout") : ROUTINES[f.base].titre) + " · " + T("{n} exercices", { n: r.exercices.length }), r.couleur, () => ouvrirRoutine("fav_" + f.id));
+  fs.forEach(f => { const r = ROUTINES["fav_" + f.id], S = f.sp && typeof SP !== "undefined" && SP[f.sp] && SP[f.sp].S[f.code]; if (!r && !S) return;
+    if (S) bouton(c, propre(f.nom), L(...SP[f.sp].nom) + " · " + L("séance toute prête, avec tes réglages", "ready-made workout, with your settings"), S.c, () => lancerSp(f.sp, f.code, 1, f.v ?? 0));
+    else bouton(c, propre(f.nom), (f.base === "perso" ? L("Séance perso", "Custom workout") : ROUTINES[f.base].titre) + " · " + T("{n} exercices", { n: r.exercices.length }), r.couleur, () => ouvrirRoutine("fav_" + f.id));
     const b = c.lastChild, x = document.createElement("span"); x.className = "suppFav"; x.setAttribute("role", "button"); x.textContent = "×"; x.setAttribute("aria-label", L("Supprimer", "Delete"));
     x.onclick = ev => { ev.stopPropagation(); if (!x.classList.contains("conf")) { x.classList.add("conf"); x.textContent = L("Supprimer ?", "Delete?"); setTimeout(() => { x.classList.remove("conf"); x.textContent = "×"; }, 3000); return; }
       stocker("favoris", JSON.stringify(lireFav().filter(y => y.id !== f.id))); try { localStorage.removeItem("routine_fav_" + f.id); } catch (e) {} majFavoris(); vueFavoris(); };
@@ -433,7 +434,7 @@ function ouvrirProgs(sens, onglet) {
   $("pgSub").textContent = L("4 semaines, une séance par jour, périodisées comme un vrai plan d’entraînement. Suis le chemin !", "4 weeks, one workout a day, periodised like a real training plan. Follow the path!");
   $("pgListe").innerHTML = `<div class="prog-zone">` + PROGRAMMES.map(P => { const a = progAvance(P[0]), pc = a / NB_PROG;
     return `<button class="prog-carte" style="--c:${P[5]}" data-p="${P[0]}"><svg class="rond" viewBox="0 0 62 62"><circle cx="31" cy="31" r="26" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="7"/><circle cx="31" cy="31" r="26" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-dasharray="${163.4 * pc} 200" transform="rotate(-90 31 31)"/><text x="31" y="38" text-anchor="middle">${a}/${NB_PROG}</text></svg><div><strong>${L(P[1], P[2])}</strong><span>${L(P[3], P[4])}</span><span class="prog-meta">${L(...P[6])} · ${dureesProg(P)} · ${avecMat(P) ? L("avec matériel", "with equipment") : L("sans matériel", "no equipment")}</span></div></button>`; }).join("") + "</div>";
-  $("pgListe").insertAdjacentHTML("beforeend", `<div class="rep-zone"><h2 class="sec">${L("Retour au sport après blessure", "Back to sport after injury")}</h2><p class="sub" style="margin:4px 0 10px">${L("Programmes de renforcement en 3 étapes pour reprendre le sport, une fois ta blessure prise en charge et avec l’accord de ton médecin ou kiné. Ce ne sont pas des soins.", "3-step strengthening programmes to get back to sport, once your injury has been looked after and with your doctor’s or physio’s agreement. They are not treatment.")}</p>`
+  $("pgListe").insertAdjacentHTML("beforeend", `<div class="rep-zone"><h2 class="sec">${L("Retour au sport après blessure", "Back to sport after injury")}</h2><p class="sub" style="margin:4px 0 10px">${L("Programmes de renforcement en 3 étapes pour reprendre le sport, une fois ta blessure prise en charge et avec l’accord de ton médecin ou kiné. Ce ne sont pas des soins : ne les utilise ni pendant ta rééducation, ni à sa place, ils prennent le relais une fois qu’elle est terminée.", "3-step strengthening programmes to get back to sport, once your injury has been looked after and with your doctor’s or physio’s agreement. They are not treatment: don’t use them during rehabilitation or instead of it, they take over once it is finished.")}</p>`
     + REPRISES.map(R => { const a = repAvance(R[0]); return `<button class="prog-carte petite" style="--c:${R[3]}" data-r="${R[0]}"><svg class="rond" viewBox="0 0 62 62"><circle cx="31" cy="31" r="26" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="7"/><circle cx="31" cy="31" r="26" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-dasharray="${163.4 * a / NB_REP} 200" transform="rotate(-90 31 31)"/><text x="31" y="38" text-anchor="middle">${a}/${NB_REP}</text></svg><div><strong>${L(R[1], R[2])}</strong><span class="prog-meta">${L("12 séances · 3 phases", "12 sessions · 3 phases")}</span></div></button>`; }).join("") + "</div>");
   $("pgListe").querySelector(".prog-zone").insertAdjacentHTML("afterbegin", `<button class="toggle contour" id="pgPerso" style="width:100%;margin-bottom:12px">✨ ${PROGRAMMES[0][0] === "perso" ? L("Refaire mon programme sur mesure", "Rebuild my custom programme") : L("Créer mon programme sur mesure", "Create my custom programme")}</button>`); $("pgPerso").onclick = ouvrirProgPerso;
   // ordre : programmes en cours (les plus avancés d'abord), puis à découvrir (avec le programme sur mesure en tête), puis terminés ; reprises en cours en premier
@@ -769,7 +770,7 @@ function partagerRecap() {   // image 1080 × 1920 pour les stories
   x.font = "500 36px Barlow, Arial, sans-serif"; x.fillText("aidou-1.github.io/2work", 540, 1790);
   c.toBlob(async b => {
     const f = new File([b], "2work-recap.png", { type: "image/png" });
-    try { if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], title: "2 WORK", text: L("Mon mois en sport sur 2 WORK", "My month in sport on 2 WORK") }); } catch (e) { return; }
+    try { if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], title: "2 WORK", text: L("Mon mois en sport sur 2 WORK 📈 Échauffements, séances guidées à la voix et récupération, gratuit et sans pub : ", "My month in sport on 2 WORK 📈 Warm-ups, voice-guided workouts and recovery, free and ad-free: ") + location.origin + location.pathname }); } catch (e) { return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "2work-recap.png"; a.click();
   });
 }
