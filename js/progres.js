@@ -57,7 +57,9 @@ const TIERS = [, "bronze", "argent", "or"];
 const AVANCE = { s10: S => S.n / 10, s50: S => S.n / 50, s100: S => S.n / 100, j3: S => S.best / 3, j7: S => S.best / 7, j30: S => S.best / 30, h1: S => S.min / 60, h10: S => S.min / 600, d10: S => S.defis / 10, d30: S => S.defis / 30,
   sports: S => S.sports / 5, souple: S => S.compte("calme") / 5, muscles: S => S.muscles / 10, prog: S => S.progSeances / 7 };
 function medaille(t, k = "p", ok = true, p = 0) {
-  if (!ok) { const v = Math.round(Math.min(.99, p) * 100); return `<div class="bd3 bk-${k} verrou"><svg viewBox="0 0 62 62" aria-hidden="true"><circle cx="31" cy="31" r="27" pathLength="100"/>${v ? `<circle cx="31" cy="31" r="27" pathLength="100" style="stroke-dasharray:${v} 100"/>` : ""}</svg><span>${t[6]}</span></div>`; }
+  if (!ok) { const v = Math.round(Math.min(.99, p) * 100), iv = typeof imageMoi === "function" && imageMoi("badges", "badge-verrouille"); return `<div class="bd3 bk-${k} verrou${iv ? " bd-img" : ""}">${iv ? `<img src="${iv}" alt="" draggable="false">` : ""}<svg viewBox="0 0 62 62" aria-hidden="true"><circle cx="31" cy="31" r="27" pathLength="100"/>${v ? `<circle cx="31" cy="31" r="27" pathLength="100" style="stroke-dasharray:${v} 100"/>` : ""}</svg><span>${t[6]}</span></div>`; }
+  const im = typeof imageMoi === "function" && imageMoi("badges", "badge-" + TIERS[t[5]]);
+  if (im) return `<div class="bd3 bk-${k} t-${TIERS[t[5]]} bd-img"><img src="${im}" alt="" draggable="false"><span>${t[6]}</span></div>`;
   return `<div class="bd3 bk-${k} t-${TIERS[t[5]]}"><div class="bd3-p">${"<i></i>".repeat(5)}<b class="bd3-f"><span>${t[6]}</span></b><b class="bd3-f bd3-d"><span>${t[6]}</span></b></div></div>`;
 }
 // fiche d'un badge : grand cristal qu'on fait tourner au doigt, condition, date, et « épingler » (3 au plus, affichés sur la scène de l'onglet Moi)
@@ -192,6 +194,7 @@ function celebrer() {   // renvoie false si la séance est écourtée (moins de 
     .map(([v, t], k) => k === 1 && h[h.length - 1].e.length ? `<div style="--k:${k}"><button class="bilan-ex" data-hist="${h.length - 1}" aria-label="${L("Voir les exercices faits", "See the exercises done")}"><b data-v="${v}">0</b><span>${t} ›</span></button></div>` : `<div style="--k:${k}"><b data-v="${v}">0</b><span>${t}</span></div>`).join("");
   setTimeout(() => $("fBilan").querySelectorAll("b").forEach(b => compteur(b, +b.dataset.v)), 800);
   $("fTrophees").innerHTML = blocGain() + neufs.map((t, k) => `<div class="nouveau-trophee" style="--k:${k}">${medaille(t, "n")}<div><small>${L("Nouveau badge", "New badge")}</small><b>${L(t[1], t[2])}</b><span>${L(t[3], t[4])}</span></div></div>`).join("");
+  if (typeof animerGains === "function") animerGains($("fTrophees"));
   if (fc.n) $("fSub").textContent += " ❤️ " + L(`${Math.round(fc.somme / fc.n)} bpm en moyenne, ${fc.max} au maximum.`, `${Math.round(fc.somme / fc.n)} bpm on average, ${fc.max} max.`);
   $("fRessenti").innerHTML = blocRessenti() + blocProchaine() + blocAvis(); brancherRessenti(); brancherEffort(); brancherProchaine(); brancherAvis();
   $("fCharges").innerHTML = formCharges(); brancherCharges();
@@ -225,20 +228,20 @@ function ouvrirProgres() {
   $("prCorps").innerHTML = `
     <button class="recap-banniere" data-m="${mc}"><span class="play">▶</span><span><strong>${L("Ton mois en sport", "Your month in sport")}</strong><span>${nomMois(mc)} · ${L("ton récap en images", "your recap in pictures")}</span></span></button>
     ${moisDispo.filter(m => m !== mc).length ? `<div class="recap-mois-prec">${moisDispo.filter(m => m !== mc).slice(0, 6).map(m => `<button class="toggle contour" data-m="${m}">${nomMois(m)}</button>`).join("")}</div>` : ""}
-    <div class="hero-serie"><span class="flamme">${$("tProgres").querySelector(".flamme").innerHTML.replace(/flG/g, "flG2")}</span><b data-v="${S.serie}">0</b><span>${L(S.serie > 1 ? "jours d’affilée" : "jour d’affilée", S.serie > 1 ? "days in a row" : "day in a row")}</span><small>${L("Meilleure série", "Best streak")} : ${S.best}</small></div>
-    <div class="kpis">${[[S.n, L("séances", "workouts"), "#2F5BFF"], [S.min, L("minutes", "minutes"), "#10B981"], [S.defis, L("défis réussis", "challenges"), "#F59E0B"], [nbT + "/" + TROPHEES.length, L("badges", "badges"), "#E11D48"]]
-      .map(([v, t, c]) => `<div class="kpi" style="--c:${c}"><b${typeof v === "number" ? ` data-v="${v}"` : ""}>${typeof v === "number" ? 0 : v}</b><span>${t}</span></div>`).join("")}</div>
-    <div class="carte"><h2>${L("Cette semaine", "This week")}</h2><div class="barres">${sem.map((m, k) => `<div class="${k === (auj.getDay() + 6) % 7 ? "auj" : ""}"><b>${m || ""}</b><i style="--h:${m / mx * 100}%;--k:${k}"></i>${JOURS()[k]}</div>`).join("")}</div></div>
-    <div class="carte"><h2>${L("4 derniers mois", "Last 4 months")}</h2><div class="chaleur">${cases}</div>
+    <div class="hero-serie"><span class="flamme emoji" aria-hidden="true">🔥</span><b data-v="${S.serie}">0</b><span>${L(S.serie > 1 ? "jours d’affilée" : "jour d’affilée", S.serie > 1 ? "days in a row" : "day in a row")}</span><small>${L("Meilleure série", "Best streak")} : ${S.best}</small></div>
+    <div class="kpis">${[[S.n, L("séances", "workouts"), "#2F5BFF", "🏋️"], [S.min, L("minutes", "minutes"), "#10B981", "⏱️"], [S.defis, L("défis réussis", "challenges"), "#F59E0B", "🎯"], [nbT + "/" + TROPHEES.length, L("badges", "badges"), "#E11D48", "🏅"]]
+      .map(([v, t, c, ic]) => `<div class="kpi" style="--c:${c}"><i class="emoji" aria-hidden="true">${ic}</i><b${typeof v === "number" ? ` data-v="${v}"` : ""}>${typeof v === "number" ? 0 : v}</b><span>${t}</span></div>`).join("")}</div>
+    <div class="carte"><h2><i class="emoji" aria-hidden="true">📅</i>${L("Cette semaine", "This week")}</h2><div class="barres">${sem.map((m, k) => `<div class="${k === (auj.getDay() + 6) % 7 ? "auj" : ""}"><b>${m || ""}</b><i style="--h:${m / mx * 100}%;--k:${k}"></i>${JOURS()[k]}</div>`).join("")}</div></div>
+    <div class="carte"><h2><i class="emoji" aria-hidden="true">🗓️</i>${L("4 derniers mois", "Last 4 months")}</h2><div class="chaleur">${cases}</div>
       <div class="legende-ch">${L("Moins", "Less")} <i style="background:var(--soft)"></i><i style="background:#C7D2FE"></i><i style="background:#818CF8"></i><i style="background:#4F46E5"></i><i style="background:#312E81"></i> ${L("Plus", "More")}</div></div>
     ${blocsJeu()}
     ${blocParrain()}
     ${blocsForme()}
     ${typeof blocApercus === "function" ? blocApercus() : ""}
     ${sectionCharges()}
-    <h2 class="sec">${L("Badges", "Badges")} · ${nbT}/${TROPHEES.length}</h2>
+    <h2 class="sec"><i class="emoji" aria-hidden="true">🏅</i>${L("Badges", "Badges")} · ${nbT}/${TROPHEES.length}</h2>
     <div class="badges">${TROPHEES.map(t => [t, !!deja[t[0]], AVANCE[t[0]] ? Math.min(1, AVANCE[t[0]](S)) : 0]).sort((x, y) => y[1] - x[1] || y[2] - x[2]).map(([t, ok, p], k) => `<button class="badge${ok ? "" : " verrou"}" data-tr="${t[0]}" style="--k:${k}">${medaille(t, "p", ok, p)}<b>${L(t[1], t[2])}</b><small>${ok ? L("Récupéré", "Earned") : p ? Math.round(p * 100) + " %" : L("À débloquer", "To unlock")}</small></button>`).join("")}</div>
-    ${dernieres ? `<h2 class="sec">${L("Dernières séances", "Recent workouts")}</h2><ul class="list historique">${dernieres}</ul>${h.length > 6 ? `<button class="toggle contour" id="histTout">${L("Tout l’historique", "Full history")} (${h.length})</button>` : ""}` : `<p class="vide">${L("Termine ta première séance pour allumer la flamme !", "Finish your first workout to light the flame!")}</p>`}`;
+    ${dernieres ? `<h2 class="sec"><i class="emoji" aria-hidden="true">🕒</i>${L("Dernières séances", "Recent workouts")}</h2><ul class="list historique">${dernieres}</ul>${h.length > 6 ? `<button class="toggle contour" id="histTout">${L("Tout l’historique", "Full history")} (${h.length})</button>` : ""}` : `<p class="vide">${L("Termine ta première séance pour allumer la flamme !", "Finish your first workout to light the flame!")}</p>`}`;
   brancherParrain(); $("prCorps").querySelectorAll("[data-m]").forEach(b => b.onclick = () => ouvrirRecap(b.dataset.m)); $("prCorps").querySelectorAll("[data-ch]").forEach(b => b.onclick = () => courbeCharge(b.dataset.ch)); $("prCorps").querySelectorAll("[data-tr]").forEach(b => b.onclick = () => ouvrirBadge(b.dataset.tr)); $("voirBilan").onclick = () => ouvrirBilan(lundiDe(), ouvrirProgres); brancherForme(); if (typeof brancherApercus === "function") brancherApercus();
   document.documentElement.style.setProperty("--accent", "#F97316");
   brancherObjectifs(() => { const y = scrollY; ouvrirProgres(); scrollTo(0, y); });
