@@ -4,7 +4,16 @@ const L = (fr, en) => LANGUE === "en" ? en : fr;
 let totalPrevu = 0;
 const lireHist = () => lireJSON("historique", []);
 const minutes = h => Math.round(h.reduce((t, x) => t + x.s, 0) / 60);
-function series(h) {   // série en cours (jusqu'à aujourd'hui ou hier) et meilleure série ; un joker par semaine pardonne un jour sans séance
+// jours actifs hors appli : activités notées, et clubs validés (jamais un club seulement prévu). Ils comptent dans la série et la vitalité, sans donner d'XP ni de badge
+function horsAppli() {
+  if (typeof lireActs === "undefined" || typeof lireClubs === "undefined") return [];
+  const auj = jourCle(), l = lireActs().filter(a => a.src !== "club" && a.j <= auj).map(a => ({ j: a.j, s: (a.min || 5) * 60 }));   // le ressenti d'un club a déjà son jour dans clubJournal
+  Object.entries(lireClubs()).forEach(([j, n]) => { if (j <= auj && n && (n.sp ? [n] : Object.values(n)).some(x => x && x.t && x.t !== "non")) l.push({ j, s: 3600 }); });
+  return l;
+}
+const histBouge = (h = lireHist()) => [...h, ...horsAppli()];
+const bougeAuj = () => histBouge().some(x => x.j === jourCle());
+function series(h = histBouge()) {   // série en cours (jusqu'à aujourd'hui ou hier) et meilleure série ; un joker par semaine pardonne un jour sans séance
   const jours = [...new Set(h.map(x => x.j))].map(j => Date.UTC(...j.split("-").map((v, i) => i === 1 ? v - 1 : +v)) / 864e5).sort((a, b) => a - b);
   let best = 0, cur = 0, prec = null, jk = null; const sem = d => Math.floor((d + 3) / 7), joker = d => sem(d) !== jk && ((jk = sem(d)), true);   // jk : semaine du dernier joker dépensé
   jours.forEach(d => { cur = prec !== null && (d - prec === 1 || (d - prec === 2 && joker(d - 1))) ? cur + 1 : 1; best = Math.max(best, cur); prec = d; });
@@ -12,9 +21,9 @@ function series(h) {   // série en cours (jusqu'à aujourd'hui ou hier) et meil
   return { cur: prec !== null && (auj - prec <= 1 || (auj - prec === 2 && joker(auj - 1))) ? cur : 0, best, joker: jk === sem(auj) };
 }
 function statsGlobales() {
-  const h = lireHist(), sr = series(h), parJour = {};
+  const h = lireHist(), sr = series(h), st = series(), parJour = {};   // sr : appli seule (badges, qui rapportent de l'XP) ; st : série affichée
   h.forEach(x => (parJour[x.j] = parJour[x.j] || new Set()).add(x.m));
-  return { h, n: h.length, min: minutes(h), serie: sr.cur, best: sr.best,
+  return { h, n: h.length, min: minutes(h), serie: st.cur, best: sr.best, bestTout: st.best,
     defis: new Set(h.filter(x => x.k === "defi").map(x => x.j)).size,
     sports: new Set(h.filter(x => x.c && CATS[x.c]).map(x => x.c)).size,
     compte: m => h.filter(x => x.m === m).length, reprise: h.filter(x => x.b).length,
@@ -29,9 +38,9 @@ const TROPHEES = [
   ["s10", "Habitué", "Regular", "10 séances terminées", "10 workouts done", 1, "10", S => S.n >= 10],
   ["s50", "Assidu", "Dedicated", "50 séances terminées", "50 workouts done", 2, "50", S => S.n >= 50],
   ["s100", "Centurion", "Centurion", "100 séances terminées", "100 workouts done", 3, "100", S => S.n >= 100],
-  ["j3", "Lancé", "On a roll", "3 jours d’affilée", "3 days in a row", 1, "3j", S => S.best >= 3],
-  ["j7", "Semaine parfaite", "Perfect week", "7 jours d’affilée", "7 days in a row", 2, "7j", S => S.best >= 7],
-  ["j30", "Inarrêtable", "Unstoppable", "30 jours d’affilée", "30 days in a row", 3, "30j", S => S.best >= 30],
+  ["j3", "Lancé", "On a roll", "3 jours d’affilée dans l’appli", "3 days in a row in the app", 1, "3j", S => S.best >= 3],
+  ["j7", "Semaine parfaite", "Perfect week", "7 jours d’affilée dans l’appli", "7 days in a row in the app", 2, "7j", S => S.best >= 7],
+  ["j30", "Inarrêtable", "Unstoppable", "30 jours d’affilée dans l’appli", "30 days in a row in the app", 3, "30j", S => S.best >= 30],
   ["h1", "Première heure", "First hour", "60 minutes d’entraînement au total", "60 minutes of training in total", 1, "1h", S => S.min >= 60],
   ["h10", "Endurant", "Enduring", "10 heures d’entraînement au total", "10 hours of training in total", 3, "10h", S => S.min >= 600],
   ["d1", "Défi relevé", "Challenge accepted", "Réussis un défi du jour", "Complete a daily challenge", 1, "★", S => S.defis >= 1],
@@ -222,23 +231,16 @@ function ouvrirProgres() {
     cases += `<i style="--k:${k}" class="${m ? "n" + (m < 10 ? 1 : m < 20 ? 2 : m < 40 ? 3 : 4) : ""}${jourCle(d) === jourCle() ? " auj" : ""}${d > auj ? " futur" : ""}" title="${jourCle(d)}"></i>`; }
   const sem = Array.from({ length: 7 }, (_, k) => { const d = new Date(lundi); d.setDate(lundi.getDate() + k); return Math.round(parJour[jourCle(d)] || 0); }), mx = Math.max(10, ...sem);
   const deja = lireJSON("trophees", {}), nbT = Object.keys(deja).length;
-  const dernieres = h.slice(-6).reverse().map((x, k) => { const [a, mo, j] = x.j.split("-"); return `<li data-hist="${h.length - 1 - k}" role="button" tabindex="0"><span class="date">${+j}<small>${new Date(a, mo - 1, j).toLocaleDateString(L("fr-FR", "en-GB"), { month: "short" })}</small></span><div><b>${propre(x.t)}</b><small>${Math.max(1, Math.round(x.s / 60))} min · ${x.n} ${L(x.n > 1 ? "exercices" : "exercice", x.n > 1 ? "exercises" : "exercise")}</small></div><button class="h-part" data-i="${h.length - 1 - k}" aria-label="${L("Partager", "Share")}">↗</button></li>`; }).join("");
+  const dernieres = h.slice(-6).reverse().map((x, k) => { const [a, mo, j] = x.j.split("-"); return `<li data-hist="${h.length - 1 - k}"><span class="date">${+j}<small>${new Date(a, mo - 1, j).toLocaleDateString(L("fr-FR", "en-GB"), { month: "short" })}</small></span><div role="button" tabindex="0"><b>${propre(x.t)}</b><small>${Math.max(1, Math.round(x.s / 60))} min · ${x.n} ${L(x.n > 1 ? "exercices" : "exercice", x.n > 1 ? "exercises" : "exercise")}</small></div><button class="h-part" data-i="${h.length - 1 - k}" aria-label="${L("Partager", "Share")}">↗</button></li>`; }).join("");
   $("prTitre").textContent = L("Mes progrès", "My progress");
   const moisDispo = [...new Set(h.map(x => x.j.slice(0, 7)))].sort().reverse(), mc = jourCle().slice(0, 7);
   $("prCorps").innerHTML = `
-    <button class="recap-banniere" data-m="${mc}"><span class="play">▶</span><span><strong>${L("Ton mois en sport", "Your month in sport")}</strong><span>${nomMois(mc)} · ${L("ton récap en images", "your recap in pictures")}</span></span></button>
+    <button class="recap-banniere" data-m="${mc}"><span class="play">▶︎</span><span><strong>${L("Ton mois en sport", "Your month in sport")}</strong><span>${nomMois(mc)} · ${L("ton récap en images", "your recap in pictures")}</span></span></button>
     ${moisDispo.filter(m => m !== mc).length ? `<div class="recap-mois-prec">${moisDispo.filter(m => m !== mc).slice(0, 6).map(m => `<button class="toggle contour" data-m="${m}">${nomMois(m)}</button>`).join("")}</div>` : ""}
-    <div class="hero-serie"><span class="flamme emoji" aria-hidden="true">🔥</span><b data-v="${S.serie}">0</b><span>${L(S.serie > 1 ? "jours d’affilée" : "jour d’affilée", S.serie > 1 ? "days in a row" : "day in a row")}</span><small>${L("Meilleure série", "Best streak")} : ${S.best}</small></div>
-    <div class="kpis">${[[S.n, L("séances", "workouts"), "#2F5BFF", "🏋️"], [S.min, L("minutes", "minutes"), "#10B981", "⏱️"], [S.defis, L("défis réussis", "challenges"), "#F59E0B", "🎯"], [nbT + "/" + TROPHEES.length, L("badges", "badges"), "#E11D48", "🏅"]]
-      .map(([v, t, c, ic]) => `<div class="kpi" style="--c:${c}"><i class="emoji" aria-hidden="true">${ic}</i><b${typeof v === "number" ? ` data-v="${v}"` : ""}>${typeof v === "number" ? 0 : v}</b><span>${t}</span></div>`).join("")}</div>
-    <div class="carte"><h2><i class="emoji" aria-hidden="true">📅</i>${L("Cette semaine", "This week")}</h2><div class="barres">${sem.map((m, k) => `<div class="${k === (auj.getDay() + 6) % 7 ? "auj" : ""}"><b>${m || ""}</b><i style="--h:${m / mx * 100}%;--k:${k}"></i>${JOURS()[k]}</div>`).join("")}</div></div>
-    <div class="carte"><h2><i class="emoji" aria-hidden="true">🗓️</i>${L("4 derniers mois", "Last 4 months")}</h2><div class="chaleur">${cases}</div>
-      <div class="legende-ch">${L("Moins", "Less")} ${["", "n1", "n2", "n3", "n4"].map(n => `<i class="${n}"></i>`).join("")} ${L("Plus", "More")}</div></div>
+    <button class="primary" data-stats="0">📊 ${L("Mes statistiques","My statistics")}</button>
     ${blocsJeu()}
     ${blocParrain()}
-    ${blocsForme()}
     ${typeof blocApercus === "function" ? blocApercus() : ""}
-    ${sectionCharges()}
     <h2 class="sec"><i class="emoji" aria-hidden="true">🏅</i>${L("Badges", "Badges")} · ${nbT}/${TROPHEES.length}</h2>
     <div class="badges">${TROPHEES.map(t => [t, !!deja[t[0]], AVANCE[t[0]] ? Math.min(1, AVANCE[t[0]](S)) : 0]).sort((x, y) => y[1] - x[1] || y[2] - x[2]).map(([t, ok, p], k) => `<button class="badge${ok ? "" : " verrou"}" data-tr="${t[0]}" style="--k:${k}">${medaille(t, "p", ok, p)}<b>${L(t[1], t[2])}</b><small>${ok ? L("Récupéré", "Earned") : p ? Math.round(p * 100) + " %" : L("À débloquer", "To unlock")}</small></button>`).join("")}</div>
     ${dernieres ? `<h2 class="sec"><i class="emoji" aria-hidden="true">🕒</i>${L("Dernières séances", "Recent workouts")}</h2><ul class="list historique">${dernieres}</ul>${h.length > 6 ? `<button class="toggle contour" id="histTout">${L("Tout l’historique", "Full history")} (${h.length})</button>` : ""}` : `<p class="vide">${L("Termine ta première séance pour allumer la flamme !", "Finish your first workout to light the flame!")}</p>`}`;
@@ -726,7 +728,7 @@ function ouvrirRecap(m) {
     let cal = ""; for (let k = 0; k < premier; k++) cal += `<i class="rc-vide"></i>`;
     for (let d = 1; d <= S.nbJ; d++) cal += `<i style="--k:${d}" class="${S.jours.has(m + "-" + String(d).padStart(2, "0")) ? "on" : ""}">${d}</i>`;
     sl.push(`<p class="rc-sur">${L("Jours actifs", "Active days")}</p><div class="rc-titre"><span data-v="${S.jours.size}">0</span> / ${S.nbJ}</div><div class="rc-mois" style="--c:#2563EB">${cal}</div><p class="rc-petit">${L("Meilleure série du mois", "Best streak this month")} : ${S.best} ${L(S.best > 1 ? "jours" : "jour", S.best > 1 ? "days" : "day")} 🔥</p>`);
-    if (S.mode) sl.push(`<p class="rc-sur">${L("Ton activité préférée", "Your favourite activity")}</p><div class="rc-titre">${L(...MODES_NOMS[S.mode[0]])}</div><p class="rc-txt">${S.mode[1]} ${L("fois ce mois-ci", "times this month")}</p>${S.seance ? `<p class="rc-petit">${L("Séance la plus jouée", "Most played workout")} : <b>${S.seance[0]}</b> (${S.seance[1]}×)</p>` : ""}`);
+    if (S.mode) sl.push(`<p class="rc-sur">${L("Ton activité préférée", "Your favourite activity")}</p><div class="rc-titre">${L(...(MODES_NOMS[S.mode[0]] || MODES_NOMS.seance))}</div><p class="rc-txt">${S.mode[1]} ${L("fois ce mois-ci", "times this month")}</p>${S.seance ? `<p class="rc-petit">${L("Séance la plus jouée", "Most played workout")} : <b>${S.seance[0]}</b> (${S.seance[1]}×)</p>` : ""}`);
     if (S.exos.length) sl.push(`<p class="rc-sur">${L("Tes exercices stars", "Your star exercises")}</p><div class="rc-emoji">🏅</div><div class="rc-liste">${S.exos.map(([id, n], k) => `<div style="--k:${k}"><b>${k + 1}</b><span>${EXERCICES[id] ? EXERCICES[id].nom : id}</span><small>${n}×</small></div>`).join("")}</div>`);
     if (S.moment) { const M = { matin: ["☀️", "Plutôt du matin", "A morning person", "Tu t’entraînes surtout avant midi. Les lève-tôt ont toujours une longueur d’avance !", "You mostly train before noon. Early birds are always one step ahead!"], aprem: ["🌤️", "L’après-midi, c’est ton moment", "Afternoon is your time", "La plupart de tes séances ont lieu entre midi et 18 h.", "Most of your workouts happen between noon and 6 pm."], soir: ["🌙", "Un sportif du soir", "An evening athlete", "Tu préfères t’entraîner après 18 h, pour décompresser.", "You prefer training after 6 pm to unwind."] }[S.moment];
       sl.push(`<p class="rc-sur">${L("Ton moment", "Your moment")}</p><div class="rc-emoji">${M[0]}</div><div class="rc-titre" style="margin-top:14px">${L(M[1], M[2])}</div><p class="rc-txt" style="margin-top:12px">${L(M[3], M[4])}</p>`); }
@@ -791,7 +793,7 @@ function feuilleFaits(i) {
 function feuilleHistorique() {
   const h = lireHist();
   ouvrirFeuilleInfo(L("Historique des séances", "Workout history"), `<ul class="list historique">${h.map((x, i) => [x, i]).reverse().slice(0, 300).map(([x, i]) => { const [a, m, j] = x.j.split("-").map(Number);
-    return `<li data-hist="${i}" role="button" tabindex="0"><span class="date">${j}<small>${new Date(a, m - 1, j).toLocaleDateString(L("fr-FR", "en-GB"), { month: "short", year: "2-digit" })}</small></span><div><b>${propre(x.t)}</b><small>${Math.max(1, Math.round(x.s / 60))} min · ${x.n} ${L(x.n > 1 ? "exercices" : "exercice", x.n > 1 ? "exercises" : "exercise")}</small></div><span class="duree">›</span></li>`; }).join("")}</ul>`);
+    return `<li data-hist="${i}"><span class="date">${j}<small>${new Date(a, m - 1, j).toLocaleDateString(L("fr-FR", "en-GB"), { month: "short", year: "2-digit" })}</small></span><div role="button" tabindex="0"><b>${propre(x.t)}</b><small>${Math.max(1, Math.round(x.s / 60))} min · ${x.n} ${L(x.n > 1 ? "exercices" : "exercice", x.n > 1 ? "exercises" : "exercise")}</small></div><span class="duree">›</span></li>`; }).join("")}</ul>`);
 }
 // un seul écouteur pour toutes ces listes (elles sont redessinées souvent) ; Entrée ou Espace au clavier
 ["click", "keydown"].forEach(t => document.addEventListener(t, e => {
@@ -800,3 +802,22 @@ function feuilleHistorique() {
   const f = e.target.closest("[data-fiche]"), hi = e.target.closest("[data-hist]"), tout = e.target.closest("#histTout");
   if (f || hi || tout) { if (t === "keydown") e.preventDefault(); f ? ficheExercice(f.dataset.fiche) : hi ? feuilleFaits(+hi.dataset.hist) : feuilleHistorique(); }
 }));
+
+function activiteStats() {
+  const nbT=Object.keys(lireJSON("trophees",{})).length;
+  const S = statsGlobales(), h = S.h, parJour = {};
+  h.forEach(x => parJour[x.j] = (parJour[x.j] || 0) + x.s / 60);
+  const auj = new Date(), lundi = new Date(auj); lundi.setDate(auj.getDate() - ((auj.getDay() + 6) % 7));
+  const debut = new Date(lundi); debut.setDate(lundi.getDate() - 17 * 7);
+  let cases = "";
+  for (let k = 0; k < 18 * 7; k++) { const d = new Date(debut); d.setDate(debut.getDate() + k); const m = parJour[jourCle(d)] || 0;
+    cases += `<i style="--k:${k}" class="${m ? "n" + (m < 10 ? 1 : m < 20 ? 2 : m < 40 ? 3 : 4) : ""}${jourCle(d) === jourCle() ? " auj" : ""}${d > auj ? " futur" : ""}" title="${jourCle(d)}"></i>`; }
+  const sem = Array.from({ length: 7 }, (_, k) => { const d = new Date(lundi); d.setDate(lundi.getDate() + k); return Math.round(parJour[jourCle(d)] || 0); }), mx = Math.max(10, ...sem);
+  return `    <div class="hero-serie"><span class="flamme emoji" aria-hidden="true">🔥</span><b data-v="${S.serie}">0</b><span>${L(S.serie > 1 ? "jours d’affilée" : "jour d’affilée", S.serie > 1 ? "days in a row" : "day in a row")}</span><small>${L("Meilleure série", "Best streak")} : ${S.bestTout}</small></div>
+    <div class="kpis">${[[S.n, L("séances", "workouts"), "#2F5BFF", "🏋️"], [S.min, L("minutes", "minutes"), "#10B981", "⏱️"], [S.defis, L("défis réussis", "challenges"), "#F59E0B", "🎯"], [nbT + "/" + TROPHEES.length, L("badges", "badges"), "#E11D48", "🏅"]]
+      .map(([v, t, c, ic]) => `<div class="kpi" style="--c:${c}"><i class="emoji" aria-hidden="true">${ic}</i><b${typeof v === "number" ? ` data-v="${v}"` : ""}>${typeof v === "number" ? 0 : v}</b><span>${t}</span></div>`).join("")}</div>
+    <div class="carte"><h2><i class="emoji" aria-hidden="true">📅</i>${L("Cette semaine", "This week")}</h2><div class="barres">${sem.map((m, k) => `<div class="${k === (auj.getDay() + 6) % 7 ? "auj" : ""}"><b>${m || ""}</b><i style="--h:${m / mx * 100}%;--k:${k}"></i>${JOURS()[k]}</div>`).join("")}</div></div>
+    <div class="carte"><h2><i class="emoji" aria-hidden="true">🗓️</i>${L("4 derniers mois", "Last 4 months")}</h2><div class="chaleur">${cases}</div>
+      <div class="legende-ch">${L("Moins", "Less")} ${["", "n1", "n2", "n3", "n4"].map(n => `<i class="${n}"></i>`).join("")} ${L("Plus", "More")}</div></div>
+`;
+}

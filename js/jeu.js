@@ -33,7 +33,7 @@ function statsSemaine(l = lundiDe(), h = lireHist()) {
   return { l, s, n: s.length, min: minDe(s), jours: new Set(s.map(x => x.j)).size, xp: s.reduce((t, x) => t + xpSeance(x), 0), charge: s.reduce((t, x) => t + xpSeance(x) - 10, 0), ef: ef.length ? Math.max(...ef) : null, defis: defisSemaine(l, h), minPrec: minDe(p), nPrec: p.length };
 }
 function carteSemaine(S) {
-  const K = toileCarte(1920, [[0, "#F97316"], [.55, "#C2410C"], [1, "#1C1210"]]), { c, x, T1, T2 } = K, N = niveauXp(), sr = series(lireHist());
+  const K = toileCarte(1920, [[0, "#F97316"], [.55, "#C2410C"], [1, "#1C1210"]]), { c, x, T1, T2 } = K, N = niveauXp(), sr = series();
   x.font = `800 120px ${T1}`; x.fillText(L("MA SEMAINE", "MY WEEK"), 540, 400); x.font = `600 44px ${T2}`; x.globalAlpha = .85; x.fillText(dateCourte(S.l) + " – " + dateCourte(decaler(S.l, 6)), 540, 480); x.globalAlpha = 1;
   tuilesCarte(K, [[S.min, L("minutes", "minutes")], [S.n, L(S.n > 1 ? "séances" : "séance", S.n > 1 ? "workouts" : "workout")], [S.jours, L(S.jours > 1 ? "jours actifs" : "jour actif", S.jours > 1 ? "active days" : "active day")], [sr.cur, L(sr.cur > 1 ? "jours d’affilée" : "jour d’affilée", "day streak")]], 720);
   x.font = `800 76px ${T1}`; x.fillText(L("NIVEAU", "LEVEL") + " " + N.n + " · " + N.nom.toUpperCase(), 540, 1370);
@@ -55,7 +55,7 @@ function ouvrirBilan(l = lundiDe(), retourVers = () => ecran("menu")) {
 function majJeu() {
   const Z = $("jeuCarte"); if (!Z) return; const N = niveauXp(), d = new Date(), j = d.getDay(), E = document.querySelector("#menu .entete");
   const lb = j === 1 ? decaler(lundiDe(), -7) : j === 0 && d.getHours() >= 17 ? lundiDe() : "", aBilan = lb && lire("bilanVu") !== lb && statsSemaine(lb).n;
-  if (!$("nivBadge")) { E.insertAdjacentHTML("beforeend", `<button class="niv-badge" id="nivBadge"></button>`); $("nivBadge").onclick = () => typeof ouvrirArene === "function" ? ouvrirArene("ligue") : ouvrirNiveau(); }
+  if (!$("nivBadge")) { E.insertAdjacentHTML("beforeend", `<button class="niv-badge" id="nivBadge"></button>`); $("nivBadge").onclick = () => typeof ouvrirArene === "function" ? ouvrirArene("accueil") : ouvrirNiveau(); }
   $("nivBadge").setAttribute("aria-label", L("Niveau", "Level") + " " + N.n + " · " + N.nom); $("nivBadge").style.setProperty("--p", N.pct + "%"); $("nivBadge").innerHTML = `<b>${N.n}</b><small>${L("Niv.", "Lvl")}</small>` + (typeof miniRang === "function" ? miniRang() : "");
   Z.innerHTML = (aBilan ? `<button class="jeu-bilan" id="jeuBilan">📊 ${L("Ton bilan de la semaine est prêt", "Your weekly summary is ready")} ›</button>` : "") + (typeof banniereSaison === "function" ? banniereSaison() : "");
   // nouvelle île ou montée de rang pas encore vue : après la visite des nouveautés, qui démarre plus tôt
@@ -68,7 +68,7 @@ function ouvrirNiveau() {
   const gain = (min, f) => 10 + min * f, ligne = (t, x) => `<li><span>${t}</span><b>+${x} XP</b></li>`;
   outil(L("Niveau", "Level") + " " + N.n + " · " + N.nom, L("Chaque séance te fait gagner des points d’expérience (XP). Ils font monter ton niveau et servent à acheter tenues et décors dans l’onglet Moi.", "Every workout earns experience points (XP). They raise your level and buy outfits and decor in the Me tab."),
     `<div class="carte niv-carte"><div class="niv-tete"><b class="xp-rond">${N.n}</b><span><strong>${N.dans} / ${N.pour} XP</strong>${barreXp(N)}<small>${L("Encore", "Another")} ${N.pour - N.dans} XP ${L("pour le niveau", "to reach level")} ${N.n + 1}${N.n < RANGS.length ? " · " + L(...RANGS[N.n]) : ""}</small></span><b class="xp-rond suivant">${N.n + 1}</b></div>
-       <p class="sh-aide">${L("Total gagné", "Total earned")} : ${N.xp} XP · ${L("à dépenser", "to spend")} : ${solde()} XP. ${L("Dépenser des XP ne fait jamais baisser ton niveau.", "Spending XP never lowers your level.")}</p></div>
+       <p class="sh-aide">${L("Total gagné", "Total earned")} : ${N.xp} XP · ${L("à dépenser", "to spend")} : ${solde()} ◆. ${L("Dépenser des ◆ ne fait jamais baisser ton niveau.", "Spending ◆ never lowers your level.")}</p></div>
      <div class="carte"><h2>${L("Ce que tu vas gagner", "What you will earn")}</h2><ul class="carnet ef-liste records">
        ${ligne(L("Échauffement ou étirements · 10 min", "Warm-up or stretching · 10 min"), gain(10, 1))}${ligne(L("Renfo, salle ou cardio · 20 min", "Strength, gym or cardio · 20 min"), gain(20, 2))}${ligne(L("Renfo, salle ou cardio · 30 min", "Strength, gym or cardio · 30 min"), gain(30, 2))}${ligne(L("Tabata · 8 min", "Tabata · 8 min"), gain(8, 3))}${ligne(L("Chaque défi de la semaine réussi", "Each weekly challenge completed"), 50)}${ligne(L("Bonus si les trois défis sont réussis", "Bonus when all three challenges are done"), 50)}</ul>
        <p class="sh-aide">${L("Règle : 10 XP par séance, plus ses minutes × 1 (échauffement, récupération), × 2 (renfo, salle, cardio) ou × 3 (Tabata).", "Rule: 10 XP per workout, plus its minutes × 1 (warm-up, recovery), × 2 (strength, gym, cardio) or × 3 (Tabata).")}</p></div>
@@ -111,7 +111,7 @@ function animerGains(R) {
 }
 
 /* --- Records personnels : séances, semaines, série, cœur, VMA, plus le meilleur de chaque test et les 3 plus lourdes charges (Mes progrès et Moi) --- */
-function recordsPerso(h = lireHist(), sr = series(h)) {
+function recordsPerso(h = lireHist(), sr = series()) {
   const parSem = {}; h.forEach(x => { const k = lundiDe(x.j); (parSem[k] = parSem[k] || []).push(x); });
   const mSem = Object.values(parSem), vma = lireTests().filter(x => x.id === "navette"), rec = [[h.length ? Math.round(Math.max(...h.map(x => x.s)) / 60) + " min" : "", L("Séance la plus longue", "Longest workout")], [mSem.length ? Math.max(...mSem.map(minDe)) + " min" : "", L("Meilleure semaine", "Best week")], [mSem.length ? Math.max(...mSem.map(s => s.length)) : "", L("Séances en une semaine", "Workouts in a week")],
     [sr.best ? sr.best + L(" j", " d") : "", L("Meilleure série", "Best streak")], [h.some(x => x.fcMax) ? Math.max(...h.map(x => x.fcMax || 0)) + " bpm" : "", L("Fréquence cardiaque max", "Max heart rate")], [vma && vma.length ? Math.max(...vma.map(t => t.v)) + " km/h" : "", L("Meilleure VMA estimée", "Best estimated top aerobic speed")]].filter(r => r[0] !== "");
@@ -146,7 +146,7 @@ function carteObjectifs() {
         ? (z ? L("2 séances ciblées par semaine, et refais le test toutes les 3 semaines.", "2 targeted sessions a week, and retake the test every 3 weeks.") : o.ref === "navette" ? L("2 séances de fractionné par semaine (Programmes → course), et refais le test toutes les 4 semaines.", "2 interval sessions a week (Programmes → running), and retake the test every 4 weeks.") : L("Un peu chaque jour, et refais le test toutes les 3 semaines.", "A little every day, and retake the test every 3 weeks."))
         : L("Ajoute 2,5 kg quand tu fais toutes tes répétitions avec une bonne technique ; sinon garde la charge.", "Add 2.5 kg when you complete all your reps with good form; otherwise keep the weight.")}`;
     return `<li><div class="obj-tete"><b>${nomObj(o)} : ${nb(o.cible)} ${u}</b><small>${L("avant le", "by")} ${dateCourte(o.date)}</small></div>${barreSuivi({ prevues: 100, faites: Math.round(E.pr * 100) })}<small>${plan}</small>
-      <span class="ms-liens">${o.type === "test" ? `<button class="ms-retirer" data-otest="1">📏 ${L("Faire le test", "Take the test")}</button>` : ""}${z && !E.ok ? `<button class="ms-retirer" data-oseance="${z}">▶ ${L("Séance conseillée", "Advised workout")}</button>` : ""}<button class="ms-retirer" data-odel="${i}">${L("Retirer", "Remove")}</button></span></li>`; };
+      <span class="ms-liens">${o.type === "test" ? `<button class="ms-retirer" data-otest="1">📏 ${L("Faire le test", "Take the test")}</button>` : ""}${z && !E.ok ? `<button class="ms-retirer" data-oseance="${z}">▶︎ ${L("Séance conseillée", "Advised workout")}</button>` : ""}<button class="ms-retirer" data-odel="${i}">${L("Retirer", "Remove")}</button></span></li>`; };
   return `<div class="carte" id="objCarte"><h2>🎯 ${L("Mes objectifs", "My goals")}</h2>${O.length ? `<ul class="obj-liste">${O.map(ligne).join("")}</ul>` : `<p class="sh-aide">${L("Un chiffre et une date (« 30 pompes d’ici mars ») : l’appli te dit chaque semaine si tu es dans les temps et quoi faire.", "A number and a date (“30 push-ups by March”): each week the app tells you whether you are on track and what to do.")}</p>`}
     ${O.length < 3 ? `<button class="toggle contour" id="objNouveau">+ ${L("Nouvel objectif", "New goal")}</button>` : ""}</div>`;
 }
@@ -174,21 +174,27 @@ function nouvelObjectif(refaire) {
 }
 
 /* --- Mes progrès : niveau, défis, charge des 8 dernières semaines, effort ressenti, records --- */
+// Mes progrès : défis, objectifs et joker ; le niveau, la ligue et les chiffres sont dans Moi → Mes statistiques (pas de doublon)
 function blocsJeu() {
-  const h = lireHist(), N = niveauXp(), l = lundiDe(), D = defisSemaine(l, h), sr = series(h);
-  const sems = Array.from({ length: 8 }, (_, k) => statsSemaine(decaler(l, (k - 7) * 7), h)), mx = Math.max(60, ...sems.map(s => s.charge)), moy = Math.round(sems.slice(0, 7).reduce((t, s) => t + s.charge, 0) / 7);
-  const ef = h.filter(x => x.ef !== undefined).slice(-12), pts = ef.map((x, k) => [10 + k * (280 / Math.max(1, ef.length - 1)), 92 - x.ef * 8.4]);
-  const rec = recordsPerso(h, sr);
-  return `${typeof carteLigue === "function" ? carteLigue() : ""}<div id="jeuBloc" class="carte jeu-carte"><h2>${L("Niveau", "Level")} ${N.n} · ${N.nom}</h2>${barreXp(N)}<p class="sh-aide">${N.dans} / ${N.pour} XP · ${L("encore", "another")} ${N.pour - N.dans} XP ${L("pour le niveau", "to reach level")} ${N.n + 1}. ${L("Chaque séance rapporte 10 XP, plus ses minutes multipliées par son intensité.", "Each workout earns 10 XP, plus its minutes multiplied by its intensity.")}</p>
-      <p class="joker">🛡️ ${sr.joker ? L("Joker de la semaine utilisé : ta série a survécu à un jour sans séance.", "This week’s joker is used: your streak survived a day without a workout.") : L("Joker de la semaine disponible : un jour sans séance ne cassera pas ta série.", "This week’s joker is available: one day without a workout will not break your streak.")}</p></div>
+  const h = lireHist(), D = defisSemaine(lundiDe(), h), sr = series();
+  return `<p class="joker">🛡️ ${sr.joker ? L("Joker de la semaine utilisé : ta série a survécu à un jour sans séance.", "This week’s joker is used: your streak survived a day without a workout.") : L("Joker de la semaine disponible : un jour sans séance ne cassera pas ta série.", "This week’s joker is available: one day without a workout will not break your streak.")}</p>
     ${carteDefis(D, `<button class="toggle contour" id="voirBilan">${L("Voir le bilan de ma semaine", "See my weekly summary")}</button>`)}
     ${carteObjectifs()}
-    <div class="carte"><h2>${L("Charge d’entraînement · 8 semaines", "Training load · 8 weeks")}</h2><div class="barres b8">${sems.map((s, k) => `<div class="${k === 7 ? "auj" : ""}"><b>${s.charge || ""}</b><i style="--h:${s.charge / mx * 100}%;--k:${k}"></i>${dateCourte(s.l).replace(/\D+$/, "").trim()}</div>`).join("")}</div>
-      <p class="sh-aide">${L("Charge = minutes × intensité de la séance. Moyenne des 7 semaines précédentes : ", "Load = minutes × session intensity. Average of the 7 previous weeks: ")}${moy}. ${moy && sems[7].charge > moy * 1.5 ? L("Cette semaine est nettement au-dessus : prévois une journée de récupération.", "This week is well above it: plan a recovery day.") : ""}</p></div>
-    ${ef.length > 1 ? `<div class="carte"><h2>${L("Effort ressenti · séances cardio", "Perceived effort · cardio sessions")}</h2><svg class="courbe" viewBox="0 0 300 100" role="img" aria-label="${L("Effort ressenti des dernières séances", "Perceived effort of recent sessions")} : ${ef.map(x => x.ef).join(", ")}">
+`;
+}
+function graphiquesStats(rubrique) {
+  const rec=recordsPerso();
+  const h = lireHist(), N = niveauXp(), l = lundiDe(), D = defisSemaine(l, h), sr = series();
+  const sems = Array.from({ length: 8 }, (_, k) => { const lk = decaler(l, (k - 7) * 7); return { l: lk, charge: chargeSemaine(lk, h) }; }), mx = Math.max(60, ...sems.map(s => s.charge)), moy = Math.round(sems.slice(0, 7).reduce((t, s) => t + s.charge, 0) / 7);
+  const ef = h.filter(x => x.ef !== undefined).slice(-12), pts = ef.map((x, k) => [10 + k * (280 / Math.max(1, ef.length - 1)), 92 - x.ef * 8.4]);
+  if (rubrique===2) return `    <div class="carte"><h2>${L("Charge d’entraînement · 8 semaines", "Training load · 8 weeks")}</h2><div class="barres b8">${sems.map((s, k) => `<div class="${k === 7 ? "auj" : ""}"><b>${s.charge || ""}</b><i style="--h:${s.charge / mx * 100}%;--k:${k}"></i>${dateCourte(s.l).replace(/\D+$/, "").trim()}</div>`).join("")}</div>
+      <p class="sh-aide">${L("Monte de semaine en semaine sans dépasser +10 à 20 %, avec une semaine plus légère toutes les 3 à 4 semaines.", "Build week by week by no more than +10 to 20%, with a lighter week every 3 to 4 weeks.")} ${L("Appli, clubs et activités hors appli, du lundi au dimanche. Moyenne des 7 semaines précédentes : ", "App, clubs and outside activities, Monday to Sunday. Average of the 7 previous weeks: ")}${moy}. ${moy && sems[7].charge > moy * 1.5 ? L("Cette semaine est nettement au-dessus : prévois une journée de récupération.", "This week is well above it: plan a recovery day.") : ""}</p></div>
+`;
+  if (rubrique===1) return `    ${ef.length > 1 ? `<div class="carte"><h2>${L("Effort ressenti · 12 dernières séances", "Perceived effort · last 12 workouts")}</h2><svg class="courbe" viewBox="0 0 300 100" role="img" aria-label="${L("Effort ressenti des dernières séances", "Perceived effort of recent sessions")} : ${ef.map(x => x.ef).join(", ")}">
       ${[0, 5, 10].map(v => `<line x1="10" x2="290" y1="${92 - v * 8.4}" y2="${92 - v * 8.4}"/><text x="0" y="${95 - v * 8.4}">${v}</text>`).join("")}<polyline points="${pts.map(p => p.join(",")).join(" ")}"/>${pts.map((p, k) => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5"><title>${dateCourte(ef[k].j)} · ${ef[k].ef}/10</title></circle>`).join("")}</svg>
-      <p class="sh-aide">${L("Moyenne", "Average")} : ${(ef.reduce((t, x) => t + x.ef, 0) / ef.length).toFixed(1)}/10 ${L("sur", "over")} ${ef.length} ${L("séances", "sessions")}.</p></div>` : ""}
-    ${rec.length ? `<div class="carte"><h2>${L("Records personnels", "Personal records")}</h2><ul class="carnet ef-liste records">${rec.map(([v, t]) => `<li><span>${t}</span><b>${v}</b></li>`).join("")}</ul></div>` : ""}`;
+      <p class="sh-aide">${L("Moyenne", "Average")} : ${virgule(ef.reduce((t, x) => t + x.ef, 0) / ef.length)}/10 ${L("sur", "over")} ${ef.length} ${L("séances", "sessions")}.</p></div>` : ""}
+`;
+  return `    ${rec.length ? `<div class="carte"><h2>${L("Records personnels", "Personal records")}</h2><ul class="carnet ef-liste records">${rec.map(([v, t]) => `<li><span>${t}</span><b>${v}</b></li>`).join("")}</ul></div>` : ""}`;
 }
 
 /* --- Séance du jour (accueil) : x = séance prévue au planning aujourd'hui, s'il y en a une. Une douleur ne change pas une séance prévue, un programme
