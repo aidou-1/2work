@@ -19,7 +19,10 @@ function exosSp(liste) {
     const mat = EN ? matEn : matFr;
     EXERCICES[id] = { nom: EN ? nomEn : nomFr, nomFr, duree, video: VIDEOS.includes(id) ? `videos/${id}.mp4` : null, description: EN ? descEn : descFr, muscles: (EN ? musEn : musFr) + (mat ? " · " + mat : ""), mat: !!mat, ...(mat && { matTxt: mat }) };
     if (m) { MAT_EX[id] = m; MATOS.push(id); }
-    VOIX_SALLE[id] = nomEn; POSES[id] = typeof pose === "string" ? POSES[pose] : pose;
+    VOIX_SALLE[id] = nomEn;
+    // une pose prise dans un sport chargé plus tard se lit au moment de l'affichage
+    if (typeof pose === "string" && !POSES[pose]) Object.defineProperty(POSES, id, { get: () => POSES[pose], set: v => Object.defineProperty(POSES, id, { value: v, writable: true, enumerable: true, configurable: true }), enumerable: true, configurable: true });
+    else POSES[id] = typeof pose === "string" ? POSES[pose] : pose;
     if (typeof CONSIGNES !== "undefined") CONSIGNES[id] = [vFr, vEn];
   });
 }
@@ -35,12 +38,12 @@ const EQUIV = [["planche", "deadbug", "hollow", "planchetouch"], ["planchelat", 
   ["bandRotExt", "rotEpaule"], ["bandPullApart", "scap"], ["pompes", "pompesserrees"], ["tractions", "tractionBloquee", "bandRow"], ["squatsaute", "skater"],
   ["mollet1", "calfraise"], ["bandWalk", "hydrant"], ["hundred", "rollUp"], ["equilibre", "rdlUni"], ["russian", "tspin"]];
 const matOk = (id, mat) => EXERCICES[id] && (MAT_EX[id] || "").split(" ").every(m => !m || mat.includes(m)) && !(EXERCICES[id].mat && !MAT_EX[id]);
-/* Mise en route générique (sports sans G.rampe) : 2 exercices de montée en température puis 2 d'activation, pris dans l'échauffement du sport
-   (ECHS : phase 0 puis phase 2), versions comprises ; format 20 min : un de chaque. */
+/* Mise en route générique (sports sans G.rampe), après la mobilité de la séance : activation puis préparation du geste, prises dans l'échauffement
+   du sport (versions comprises), du plus facile au plus vif ; 2 exercices par phase (1 en 20 min), jamais un exercice du bloc principal. */
 function rampeGen(sp, x, dans = new Set()) {   // dans : exercices du bloc principal, pas repris dans la mise en route
-  const E = (ECHS_VAR[sp] || [ECHS[sp]])[(x.va || 0) % (ECHS_VAR[sp] || [1]).length] || ECHS[sp], c = x.dur === 20 ? 1 : 2, ok = l => (l || []).filter(id => matOk(id, [].concat(x.mat || [])) && !dans.has(id) && !(SP[sp].sansRampe || []).includes(id)).slice(0, c);
-  return [["Monter en température", "Raise", "Facile et progressif : tu dois pouvoir parler.", "Easy and progressive: you should be able to talk.", 1, 0, ok(E[0]).map((id, i, l) => [id, 45, i === l.length - 1 ? 15 : 0, RPE_SP(3 + i, ""), "45 s"])],
-    ["Activer", "Activate", "Muscles clés réveillés avant l’effort.", "Key muscles switched on before the effort.", 1, 0, ok(E[2]).map((id, i, l) => [id, 30, i === l.length - 1 ? 20 : 0, "", "30 s"])]].map(b => b[6].length ? b : null);
+  const V = ECHS_VAR[sp], ph = phasesEch(sp, (x.va || 0) % V.length), mat = [].concat(x.mat || []), c = x.dur === 20 ? 1 : 2;
+  return [1, 2].map(p => { const l = trierFlux(etale(ph[p].map(e => resEch(e, mat)).filter(id => matOk(id, mat) && !dans.has(id) && !(SP[sp].sansRampe || []).includes(id)), c), "niv");
+    return l.length ? [...PHASES_ECH[p], 1, 0, l.map((id, i) => [id, 30, i === l.length - 1 ? 15 : 0, "", "30 s"])] : null; });
 }
 // versions automatiques : 2 si la B change au moins 25 % des exercices (hors cardio), 3 si la C se distingue aussi des deux autres ; mémorisé
 const AUTOVAR = {};
@@ -62,8 +65,8 @@ const spChoix = (slot, mat) => [].concat(slot).find(id => EXERCICES[id] && (MAT_
 const RPE_SP = (a, b) => L(`Effort ${a}/10 · `, `Effort ${a}/10 · `) + b;
 const allSp = (sp, a) => "c_" + supportDe(sp)[0] + a;   // effort cardio sur le support choisi : 0 facile, 1 soutenu, 2 à fond
 // Avant les sprints et les sauts : on monte en vitesse par paliers (facile, puis 6, 7 et 8/10), jamais d'effort maximal à froid.
-const rampeSp = sp => ["Montée progressive", "Progressive build-up", "2 minutes faciles, puis 3 accélérations de 10 s, chacune un peu plus vive.", "2 easy minutes, then 3 accelerations of 10 s, each a little sharper.", 1, 0,
-  [[allSp(sp, 0), 120, 15, RPE_SP(3, L("facile", "easy")), "2 min"], ...[6, 7, 8].map((r, i) => [allSp(sp, 1), 10, i < 2 ? 30 : 60, RPE_SP(r, L("de plus en plus vite", "a bit faster each time")), "10 s"])]];
+// après la mobilité, l'activation et le geste de la séance : 3 accélérations de 10 s de plus en plus vives (6, 7 puis 8/10)
+const rampeSp = sp => ["Mise en action", "Ready for action", "Trois accélérations de 10 s, chacune un peu plus vive. Récupère en marchant entre elles.", "Three 10 s accelerations, each a little sharper. Walk to recover between them.", 1, 0, [6, 7, 8].map((r, i) => [allSp(sp, 1), 10, i < 2 ? 30 : 60, RPE_SP(r, L("de plus en plus vite", "a bit faster each time")), "10 s"])];
 // Formats longs : gainage-rotation, prévention du sport, puis aérobie facile ; jamais de sauts ou de sprints en plus, ni de marche « pour remplir ».
 const complementSp = (sp, k, prev = []) => [["Gainage et rotation", "Core and rotation", "Anti-rotation, dos neutre : 30 s d’effort, 10 s de repos.", "Anti-rotation, neutral spine: 30 s work, 10 s rest.", Math.min(k, 3), 30,
     [[["bxPallof", "planchelat"], 30, 10, RPE_SP(5, L("le tronc ne tourne pas", "the trunk doesn’t rotate")), "30 s"], ["bird", 30, 10, RPE_SP(4, L("lent, bassin immobile", "slow, hips still")), "30 s"], ["planche", 30, 10, RPE_SP(5, L("corps aligné, fessiers serrés", "body aligned, glutes tight")), "30 s"]]],
@@ -83,13 +86,17 @@ function spPlan(sp, code, k, x) {
   const G = SP[sp], S = G.S[code], plan = [], blocs = [], D = S.fixe ? 35 : x.dur, n = (a, b, c) => ({ 20: a, 35: b, 50: c })[D], al = a => allSp(sp, a);
   // F marque les blocs fixes (mobilité, échauffement, retour au calme) : « plus dur / plus simple » ne touche que les autres (tr: 1)
   const F = t => Object.assign(t, { fx: 1 });
-  // sports qui ont leur mise en route (G.rampe : [monter en température, activer]) : température → mobilité → activation, puis le bloc principal
-  // les autres sports : mise en route tirée de leur échauffement (ECHS) si la séance n'en a pas déjà une (cardio, bloc « progressif » ou « échauffement ») ;
-  // une séance courte toute faite (fixe) n'en reçoit une que si elle contient un effort intense
-  const FB = S.f(k, x), propre = S.rampe || /progressi|prépar|mise en route|échauff|warm|build|ramp/i.test((FB[0] || [])[0] || "");
-  const R = !S.cardio && !S.sansMob ? G.rampe ? G.rampe(code, x) : !propre && (!S.fixe || FB.some(b => (b[6] || []).some(i => INTENSE_AJ.test([].concat(i[0])[0]) || /(^|\D)(9|10)\/10/.test(i[3] || "")))) && typeof ECHS !== "undefined" && ECHS[sp] ? rampeGen(sp, x, new Set(FB.flatMap(b => (b[6] || []).flatMap(i => [].concat(i[0]))))) : [] : [], tourne = l => l.slice(3 * (x.va || 0) % l.length).concat(l.slice(0, 3 * (x.va || 0) % l.length)), mob = G.mobDe ? G.mobDe(x) : tourne(G.mob || []), calme = G.calmeDe ? G.calmeDe(x) : tourne((G.calme || []).filter(c => c !== "relaxation")).concat((G.calme || []).includes("relaxation") ? ["relaxation"] : []);
+  // ordre commun (AGENTS.md) : mobilité de la séance → activation → préparation du geste → bloc principal. Sports qui ont leur mise en route (G.rampe :
+  // [activation, geste]) ; les autres : rampeGen tirée de leur échauffement, sauf si la séance a déjà sa préparation (cardio, bloc « progressif »,
+  // « échauffement ») ; avant des sprints ou des sauts (S.rampe), les accélérations de rampeSp viennent après ; une séance courte toute faite (fixe) n'en reçoit une que si elle contient un effort intense
+  const FB = S.f(k, x), propre = /progressi|prépar|mise en route|échauff|warm|build|ramp/i.test((FB[0] || [])[0] || "");
+  const R = !S.cardio && !S.sansMob ? G.rampe ? G.rampe(code, x) : !propre && (!S.fixe || FB.some(b => (b[6] || []).some(i => INTENSE_AJ.test([].concat(i[0])[0]) || /(^|\D)(9|10)\/10/.test(i[3] || "")))) && ECHS_VAR[sp] ? rampeGen(sp, x, new Set(FB.flatMap(b => (b[6] || []).flatMap(i => [].concat(i[0]))))) : [] : [];
   R.forEach(b => b && Object.assign(b, { rp: 1 }));
-  const tout = [...(R[0] ? [F(R[0])] : []), ...(S.cardio || S.sansMob ? [] : [F(["Mobilité", "Mobility", L(...G.mobTxt), "", 1, 0, mob.slice(0, R.some(Boolean) ? n(2, 3, 4) : n(3, 5, 6)).map(id => [id, 40, 5, "", "40 s"])])]), ...(R[1] ? [F(R[1])] : []), ...(S.rampe && !S.cardio ? [F(rampeSp(sp))] : []),
+  // séance qui commence par sa propre activation : elle remplace celle de la mise en route et passe avant le geste, pour que l'intensité ne redescende pas
+  const act = R[0] && FB.length > 1 && (FB[0] || [])[4] === 1 && /^activ/i.test((FB[0] || [])[0] || "") ? FB.shift() : null;
+  if (act) R[0] = act;
+  const tourne = l => l.slice(3 * (x.va || 0) % l.length).concat(l.slice(0, 3 * (x.va || 0) % l.length)), mob = G.mobDe ? G.mobDe(x) : tourne(G.mob || []), calme = G.calmeDe ? G.calmeDe(x) : tourne((G.calme || []).filter(c => c !== "relaxation")).concat((G.calme || []).includes("relaxation") ? ["relaxation"] : []);
+  const tout = [...(S.cardio || S.sansMob ? [] : [F(["Mobilité", "Mobility", L(...G.mobTxt), "", 1, 0, mob.slice(0, R.some(Boolean) ? n(2, 3, 4) : n(3, 5, 6)).map(id => [id, 40, 5, "", "40 s"])])]), ...R.filter(Boolean).map(F), ...(S.rampe && !S.cardio ? [F(Object.assign(rampeSp(sp), { rp: 1 }))] : []),
     ...(S.cardio && !S.sansEch ? [F(["Échauffement", "Warm-up", L("4 minutes progressives, deux accélérations.", "4 progressive minutes, two accelerations."), "", 1, 0, [[al(0), 120, 0, RPE_SP(3, ""), "2 min"], [al(1), 60, 0, RPE_SP(6, ""), "1 min"], [al(0), 20, 0, "", "20 s"], [al(2), 10, 0, RPE_SP(9, ""), "10 s"], [al(0), 20, 0, "", "20 s"], [al(2), 10, 60, RPE_SP(9, ""), "10 s"]]])] : []),
     ...FB, ...(S.core && D >= 35 && !x.court ? [[G.coreNom[0], G.coreNom[1], L("Court et contrôlé.", "Short and controlled."), "", n(1, 1, 2), 20, G.core]] : []),
     ...(S.cardio && !S.sansEch ? [F(["Retour au calme", "Cool-down", L("Trois minutes très faciles.", "Three very easy minutes."), "", 1, 0, [[al(0), 180, 0, RPE_SP(2, ""), "3 min"]]])] : []),
@@ -226,7 +233,7 @@ function clubJour(sp, j, P = spPref(sp), C = lireClubs()) {   // séance de club
   const n = noteClub(C, j, sp), d = (new Date(j + "T12:00").getDay() + 6) % 7, Ty = typesClub(sp);
   if (n ? n.t === "non" : !P.jours.includes(d)) return null;
   const t = n && Ty[n.t] ? n.t : Ty[(P.types || {})[d]] ? P.types[d] : Object.keys(Ty)[0], T = Ty[t];
-  return { sp, t, ef: n ? n.ef : T[2], nom: [T[0], T[1]], dur: !!T[3] || (!!n && n.ef >= 8), note: !!n, min: P.clubMin || 90, contenu: (P.contenus || {})[t] || T[4] };
+  return { sp, t, ef: n ? n.ef : T[2], nom: [T[0], T[1]], dur: !!T[3] || (!!n && n.ef >= 8), note: !!n, min: (n && n.min) || P.clubMin || 90, contenu: (P.contenus || {})[t] || T[4] };
 }
 // sports pratiqués en club : jours réglés ; avecJournal : aussi ceux d'une séance notée (charge et batterie), pour qu'un club retiré disparaisse de l'écran
 const sportsClub = (C = lireClubs(), avecJournal) => [...new Set([...Object.keys(SP).filter(sp => spPref(sp).jours.length), ...(avecJournal ? Object.values(C).flatMap(n => n.sp ? [n.sp] : Object.keys(n)) : [])])].filter(sp => SP[sp]);
@@ -242,7 +249,7 @@ const chargeEquipe = x => { const P = x.P, w = Math.max(0, Math.floor((lundi() -
 // la semaine du parcours d'un sport (null s'il n'en a pas) : sert à « Ma semaine »
 function spSemaine(sp) {
   const G = SP[sp], P = spPref(sp);
-  try { return sp === "boxe" ? bxSemaine(P) : sp === "course" ? rnSemaine(P) : sp === "escalade" ? semaineEs(P) : sp === "pilates" ? semainePlt(P) : G.equipe ? semaineEquipe(G.equipe, P) : G.objectif ? semaineObjectif(G.objectif, P) : G.saison ? semaineSaison(sp, P) : null; } catch (e) { return null; }
+  try { return sp === "boxe" ? bxSemaine(P) : sp === "course" ? rnSemaine(P) : sp === "escalade" ? semaineEs(P) : sp === "equitation" ? semaineEq(P) : sp === "pilates" ? semainePlt(P) : G.equipe ? semaineEquipe(G.equipe, P) : G.objectif ? semaineObjectif(G.objectif, P) : G.saison ? semaineSaison(sp, P) : null; } catch (e) { return null; }
 }
 
 // réglages du profil : chips à choix unique, jours (plusieurs), date ; maj(p) enregistre et redessine
@@ -388,3 +395,103 @@ function parcoursSaison(h) {
 /* --- Sports → un sport complet ouvre son écran ; les autres gardent leur page --- */
 const vueModeAvantSp = vueMode;
 vueMode = grp => SP[grp] ? (spRetour[grp] = null, ouvrirSport(grp)) : vueModeAvantSp(grp);
+
+/* --- Échauffements de tous les sports (js/catalogue.js, definirEch) : mobilité des pieds à la tête → activation → geste du sport du lent au vif
+   → mise en action (2 à 4 répétitions courtes, seulement avant un match ou une séance intense). Tout debout, sauf natation à sec, surf (take-off),
+   escalade, yoga et Pilates. Aucun exercice d'un autre sport ; « avec|sans » prend la version avec ballon, élastique… si le matériel est coché.
+   Exercices d'échauffement propres : la consigne vocale reprend la description, pour dire le même geste dans les deux langues. */
+function exerciceEch(id, fr, en, d, e, mf, me, pose) { exosSp([[id, 30, "", "", "", fr, en, mf, me, d, e, pose, d, e]]); }
+[["echGenoux", "Flexions douces", "Gentle knee bends", "Plie légèrement les genoux dans l’axe des pieds, puis remonte. Amplitude de plus en plus grande.", "Bend your knees slightly in line with your toes, then straighten. Go a little deeper each time.", "Genoux, quadriceps", "Knees, quads", "squat"],
+ ["echBassin", "Cercles du bassin", "Hip circles", "Mains sur les hanches, dessine de petits cercles du bassin, puis de plus grands. Change de sens à mi-temps.", "Hands on hips, draw small circles with your pelvis, then bigger ones. Change direction halfway.", "Hanches, bas du dos", "Hips, lower back", "twist"],
+ ["echMains", "Poignets et doigts", "Wrists and fingers", "Tourne les poignets dans les deux sens, puis ouvre grand et ferme les mains.", "Circle your wrists both ways, then open your hands wide and close them.", "Poignets, avant-bras, doigts", "Wrists, forearms, fingers", "poignets"],
+ ["echDos", "Omoplates actives", "Active shoulder blades", "Debout, bras le long du corps, rapproche les omoplates sans hausser les épaules, tiens 2 secondes, relâche.", "Standing, arms by your sides, squeeze your shoulder blades together without shrugging, hold 2 seconds, release.", "Omoplates, haut du dos", "Shoulder blades, upper back", "bandPullApart"],
+ ["echPresse", "Pression des paumes", "Palm press", "Debout, presse fort les paumes l’une contre l’autre devant la poitrine 3 secondes, puis relâche.", "Standing, press your palms hard together in front of your chest for 3 seconds, then release.", "Pectoraux, épaules, bras", "Chest, shoulders, arms", "pompesMur"],
+ ["echCentre", "Gainage debout", "Standing brace", "Debout, grandis-toi et rentre légèrement le nombril en expirant, sans bloquer la respiration. Tiens 5 secondes, relâche.", "Standing tall, gently pull your belly button in as you exhale, without holding your breath. Hold 5 seconds, release.", "Abdominaux profonds, gainage", "Deep abs, core", "grandissement"],
+ ["echFessiers", "Extension de hanche debout", "Standing hip extension", "En appui sur un mur, serre le fessier et pousse le talon vers l’arrière sans cambrer. Alterne les jambes.", "Hands on a wall, squeeze your glute and push your heel back without arching your back. Alternate legs.", "Fessiers, ischio-jambiers", "Glutes, hamstrings", "rdl"],
+ ["echcourse", "Déroulé du pied", "Foot roll", "Marche en posant le talon puis en déroulant jusqu’à la pointe, bras du coureur. Accélère le pas peu à peu.", "Walk heel to toe, rolling through each foot, with running arms. Gradually quicken your steps.", "Pieds, chevilles, mollets", "Feet, ankles, calves", "rnBras"],
+ ["echtrail", "Appuis en pente", "Hill steps", "Pas courts et rapides, buste légèrement penché vers l’avant comme dans une côte, puis freine en souplesse, genoux fléchis.", "Short, quick steps with a slight forward lean as on a climb, then slow down softly with bent knees.", "Chevilles, cuisses, équilibre", "Ankles, thighs, balance", "lungetwist"],
+ ["echathle", "Poussée de départ", "Start drive", "Incline le corps d’un bloc vers l’avant et pousse en alternance sur chaque pied, à petite vitesse, sans sprinter.", "Lean forward as one unit and push off each foot in turn, at low speed, without sprinting.", "Fessiers, mollets, coordination", "Glutes, calves, coordination", "kneeup"],
+ ["echfoot", "Conduite à vide", "Shadow dribbling", "Avance à petits pas en mimant des touches de balle de l’intérieur de chaque pied, puis change de direction.", "Move forward in small steps, miming touches with the inside of each foot, then change direction.", "Chevilles, adducteurs, appuis", "Ankles, adductors, footwork", "kneeup"],
+ ["echbasket", "Arrêt et pivot", "Stop and pivot", "Arrête-toi sur deux appuis souples, pivote sur un pied fixe, puis mime une passe. Change de pied de pivot.", "Stop on two soft feet, pivot on one fixed foot, then mime a pass. Switch pivot foot.", "Chevilles, appuis, pivot", "Ankles, footwork, pivot", "squat"],
+ ["echhandball", "Passe à vide", "Shadow pass", "Avance le pied opposé au bras qui lance et mime une passe souple. Alterne les côtés.", "Step forward with the foot opposite your throwing arm and mime an easy pass. Alternate sides.", "Épaule, tronc, appuis", "Shoulder, trunk, footwork", "lancer"],
+ ["echvolley", "Manchette à vide", "Shadow dig", "Fléchis les jambes, joins les avant-bras et pousse doucement avec les jambes, bras fixes.", "Bend your knees, join your forearms and push gently with your legs, arms still.", "Cuisses, avant-bras, posture", "Thighs, forearms, posture", "vbDefense"],
+ ["echtennis", "Coups à vide", "Shadow strokes", "Tourne les épaules et déroule un coup droit, puis un revers, lentement, et reviens au centre.", "Turn your shoulders and swing a forehand, then a backhand, slowly, and return to the centre.", "Épaules, tronc, hanches", "Shoulders, trunk, hips", "tnRevers"],
+ ["echpadel", "Volée compacte", "Compact volley", "Raquette imaginaire devant toi, enchaîne de petites volées coup droit et revers, sans grand élan.", "With an imaginary racket in front, play short forehand and backhand volleys without a backswing.", "Avant-bras, épaules, réflexes", "Forearms, shoulders, reflexes", "coupDroit"],
+ ["echescalade", "Voie imaginaire", "Imaginary route", "Debout face au mur, pose les pieds avec précision sur des prises imaginaires et vise de grandes prises, mains ouvertes, en alternance.", "Facing the wall, place your feet precisely on imaginary footholds and reach for big holds with open hands, alternating.", "Doigts, épaules, placement des pieds", "Fingers, shoulders, footwork", "rotEpaule"],
+ ["echcyclisme", "Pédalage à vide debout", "Standing pedal drill", "En appui au mur, dessine de grands cercles avec un pied comme sur la pédale, puis change de jambe.", "Holding a wall, draw big pedal circles with one foot, then switch legs.", "Hanches, chevilles, coordination", "Hips, ankles, coordination", "kneeup"],
+ ["echnatation", "Entrée de main", "Hand entry", "Buste penché, allonge un bras après l’autre dans l’axe de l’épaule, comme l’entrée de main du crawl.", "Leaning forward, reach one arm after the other in line with the shoulder, like a front-crawl hand entry.", "Épaules, dos, gainage", "Shoulders, back, core", "crawlSec"],
+ ["echski", "Virages à vide", "Shadow turns", "En position de skieur, transfère le poids d’un pied sur l’autre en fléchissant chevilles et genoux, sans tourner le genou.", "In a ski stance, shift your weight from foot to foot, bending ankles and knees, without twisting the knee.", "Chevilles, cuisses, transfert d’appui", "Ankles, thighs, weight shift", "skisquat"],
+ ["echsurf", "Rame debout", "Standing paddle", "Buste penché, mime la rame en alternant les bras, puis place les pieds en position de surf, sans sauter.", "Leaning forward, mime paddling arm by arm, then step into your surf stance without jumping.", "Épaules, dos, cuisses", "Shoulders, back, thighs", "surfsquat"],
+ ["echyoga", "Salutation debout", "Standing salute", "Inspire en levant les bras, expire en penchant le buste vers l’avant, genoux souples. Remonte en déroulant le dos.", "Inhale as you raise your arms, exhale as you hinge forward, soft knees. Roll back up.", "Colonne, épaules, respiration", "Spine, shoulders, breathing", "grandissement"],
+ ["echpilates", "Colonne articulée", "Spinal articulation", "Debout, expire et enroule le haut du dos vertèbre après vertèbre, sans forcer, puis redresse-toi lentement.", "Standing, exhale and roll your upper back down one vertebra at a time, then slowly straighten up.", "Colonne, abdominaux profonds", "Spine, deep abs", "grandissement"],
+ ["echhaut", "Poussée à vide", "Shadow press", "Paumes pressées devant la poitrine, tends les bras devant toi puis ramène-les, épaules basses.", "Palms pressed in front of your chest, push your arms forward then bring them back, shoulders down.", "Pectoraux, épaules, triceps", "Chest, shoulders, triceps", "pompesMur"],
+ ["echbas", "Charnière de hanche", "Hip hinge", "Pousse les fesses en arrière, dos droit, genoux souples, puis redresse-toi en serrant les fessiers.", "Push your hips back with a flat back and soft knees, then stand tall squeezing your glutes.", "Fessiers, ischio-jambiers, dos", "Glutes, hamstrings, back", "rdl"],
+ ["echcomplet", "Flexion et extension", "Squat and reach", "Fléchis les jambes, mains vers les genoux, puis grandis-toi bras vers le plafond.", "Bend your knees, hands towards them, then stand tall with arms overhead.", "Jambes, épaules, colonne", "Legs, shoulders, spine", "squat"]].forEach(a => exerciceEch(...a));
+// le trail a son écran d'échauffement : il prend ses conseils ici
+ECHS.trail = [[], [], [], [], ["Reste souple dans la pente : petits pas en montée, genoux fléchis en descente.", "Stay relaxed on slopes: short steps uphill, bent knees downhill."], ["Prépare chevilles et appuis.", "Prepare ankles and footing."]];
+// niveaux des gestes (2 facile → 4 proche de l'intensité de la séance) : jamais un plus facile après un plus dur
+Object.assign(NIV_EX, { echcourse: 2, echtrail: 2, echathle: 2, echfoot: 2, echbasket: 2, echhandball: 2, echvolley: 2, echtennis: 2, echpadel: 2, echescalade: 2, echcyclisme: 2, echnatation: 2, echski: 2, echsurf: 2, echyoga: 2, echpilates: 2, echhaut: 2, echbas: 2, echcomplet: 2,
+  rnBras: 2, rnMarcheCote: 2, trBatons: 2, rnPetitsSauts: 3, fouleesBond: 3, rnDescente: 3, rnLignes: 4, atMarcheHaies: 2, atHaieVide: 2, atBondsAlternes: 3, atImpulsion: 3, atRotationLancer: 3, atDepart: 4,
+  ftConduite: 2, ftJonglage: 2, ftMurPasse: 3, ftAppuis: 3, ftFreinage: 3, ftDemiTour: 3, ftFrappe: 3, frappeVide: 3, ftAcceleration: 4, ftSprintLance: 4,
+  bkDribble: 2, bkCross: 2, bkDefense: 3, pasDefensifs: 3, pasChasse: 3, bkFreinage: 3, sautTir: 3, bkTir: 3, bkAcceleration: 4, bkRebond: 4,
+  hbPasseMur: 3, hbDefense: 3, hbFreinage: 3, lancer: 3, hbTir: 4, hbAcceleration: 4, vbPasse: 3, vbManchette: 3, vbDefense: 3, sautContre: 3, receptionSaut: 3, vbAttaque: 4, vbService: 4,
+  splitStep: 2, tnRetour: 2, tnMur: 3, coupDroit: 3, tnCoupDroit: 3, tnRevers: 3, tnVolee: 3, rqFreinage: 3, tnService: 4, pdBinome: 2, pdVolee: 3, pdVitre: 3, pdLob: 3, bandejaVide: 4,
+  esPieds: 2, esBrasTendus: 3, esLolotte: 3, esTalon: 3, cyVelocite: 3, cyVirage: 3, crawlSec: 3, nageElastique: 3, streamline: 3, battements: 3,
+  skisquat: 2, lungetwist: 2, skater: 3, skihop: 3, rotationSurf: 3, surfsquat: 3, sfPopUp: 4, popup: 4, pompesMur: 3, squat: 3, fente: 3, sumo: 3 });
+definirEch("course", [
+  ["ankles echGenoux legfwd legside echBassin twist", "calfraise rnEquilibre echFessiers rdl", "echcourse kneeup heelkick askip fouleesBond", "rnLignes"],
+  ["ankles legside echBassin legfwd twist armcircles", "mollet1 equilibre echCentre echFessiers", "rnBras heelkick kneeup askip rnPetitsSauts", "rnLignes"]], { mollet1: 2 });
+definirEch("trail", [
+  ["ankles echGenoux legfwd legside echBassin armcircles", "rnEquilibre calfraise rdl echFessiers", "echtrail trBatons rnBras askip rnPetitsSauts", "rnLignes"],
+  ["ankles legside echBassin twist armcircles rotEpaule", "equilibre rnMolletsFlechis echCentre echDos", "rnMarcheCote trBatons heelkick kneeup rnDescente", "rnLignes"]], { rnMolletsFlechis: 2 });
+definirEch("athle", [
+  ["ankles echGenoux legfwd legside echBassin twist", "calfraise rnEquilibre echFessiers echCentre", "atMarcheHaies atHaieVide askip atBondsAlternes", "atDepart"],
+  ["ankles legside echBassin twist armcircles rotEpaule", "mollet1 equilibre rdl echDos", "echathle rnBras heelkick atImpulsion", "atDepart"]]);
+definirEch("foot", [
+  ["ankles echGenoux legfwd legside echBassin twist", "calfraise equilibre echFessiers echCentre", "ftConduite|echfoot pasChasse ftAppuis ftMurPasse|frappeVide ftFreinage", "ftAcceleration"],
+  ["ankles legside echBassin legfwd twist armcircles", "rdl ftEquilibreBallon|equilibre echCentre calfraise", "ftJonglage|echfoot heelkick kneeup ftDemiTour ftFrappe|frappeVide", "ftSprintLance"]], { ftEquilibreBallon: 2 });
+definirEch("basket", [
+  ["ankles echGenoux legside echBassin armcircles echMains", "calfraise bkEquilibre echFessiers echCentre", "bkDribble|echbasket bkDefense bkFreinage bkTir|sautTir", "bkAcceleration"],
+  ["ankles legfwd echBassin twist armcross echMains", "mollet1 equilibre echDos echFessiers", "bkCross|echbasket heelkick pasDefensifs pasChasse sautTir", "bkRebond"]], { bkEquilibre: 2 });
+definirEch("handball", [
+  ["ankles legside echBassin twist armcircles rotEpaule", "bandRotExt|echDos echCentre hbEquilibre calfraise", "echhandball hbDefense pasDefensifs hbPasseMur|lancer", "hbAcceleration"],
+  ["ankles echGenoux twist armcross rotEpaule echMains", "rqCoiffe echPresse equilibre echFessiers", "hbPasseMur|echhandball pasChasse hbFreinage lancer", "hbTir|hbAcceleration"]], { hbEquilibre: 2, rqCoiffe: 2 });
+definirEch("volley", [
+  ["ankles echGenoux twist armcircles rotEpaule echMains", "bandRotExt|rqCoiffe echDos calfraise echCentre", "echvolley vbPasse|vbDefense pasChasse sautContre", "vbAttaque"],
+  ["ankles legside echBassin armcross rotEpaule echMains", "rqCoiffe vbEquilibre echFessiers mollet1", "vbManchette|echvolley vbDefense receptionSaut sautContre", "vbService|vbAttaque"]], { vbEquilibre: 2 });
+definirEch("tennis", [
+  ["ankles legside twist armcircles rotEpaule echMains", "bandRotExt|rqCoiffe rqPoignet echCentre equilibre", "splitStep tnRetour tnCoupDroit tnRevers tnVolee", "tnService"],
+  ["ankles echBassin twist armcross rotEpaule echMains", "rqCoiffe echDos echFessiers calfraise", "echtennis tnMur|tnRetour rqFreinage coupDroit tnVolee", "tnService"]], { rqPoignet: 2 });
+definirEch("padel", [
+  ["ankles legside twist armcircles rotEpaule echMains", "rqCoiffe rqPoignet echCentre equilibre", "splitStep echpadel pdVolee pdVitre coupDroit", "bandejaVide"],
+  ["ankles echBassin twist armcross rotEpaule echMains", "bandRotExt|rqCoiffe echDos echFessiers calfraise", "pdBinome echpadel rqFreinage pdLob pdVolee", "bandejaVide"]]);
+definirEch("escalade", [
+  ["echBassin twist armcircles armcross rotEpaule echMains", "echDos esExtenseurs|echPresse scap echCentre", "echescalade esPieds esBrasTendus esLolotte", ""],
+  ["legside echBassin twist armcircles rotEpaule echMains", "echPresse rqCoiffe echCentre equilibre", "echescalade esPieds esTalon esBrasTendus", ""]], { scap: 2, esExtenseurs: 2 });
+definirEch("cyclisme", [
+  ["ankles echGenoux legfwd echBassin twist armcircles", "echFessiers calfraise echCentre rdl", "echcyclisme cyVelocite cyVirage", ""],
+  ["ankles legside echBassin twist armcross echMains", "equilibre echFessiers echDos echCentre", "echcyclisme cyVirage cyVelocite", ""]]);
+definirEch("natation", [
+  ["ankles twist armcircles armcross rotEpaule echMains", "bandRotExt|rqCoiffe echDos echCentre calfraise", "echnatation crawlSec streamline nageElastique|crawlSec", ""],
+  ["ankles echBassin twist armcircles rotEpaule echMains", "nageElastique|echDos rqCoiffe echPresse echCentre", "echnatation streamline battements crawlSec", ""]]);
+definirEch("ski", [
+  ["ankles echGenoux legside echBassin twist armcircles", "skisquat calfraise equilibre echFessiers", "echski lungetwist skater skihop", ""],
+  ["ankles legfwd echBassin twist armcross echMains", "echCentre equilibre rdl echFessiers", "echski skisquat skater skihop", ""]], { skisquat: 2 });
+definirEch("surf", [
+  ["ankles legside echBassin twist armcircles rotEpaule", "echDos echCentre echFessiers calfraise", "echsurf rotationSurf surfsquat", "sfPopUp"],
+  ["ankles echGenoux twist armcross rotEpaule echMains", "bandRotExt|rqCoiffe equilibre echCentre echDos", "sfRameSec|echsurf surfsquat rotationSurf", "popup"]], { sfRameSec: 2 });
+definirEch("yoga", [
+  ["ankles echBassin twist armcircles echMains", "echCentre equilibre echDos", "echyoga grandissement", ""],
+  ["echGenoux legside twist armcross rotEpaule", "equilibre echPresse echCentre", "grandissement echyoga", ""]], { grandissement: 2 });
+definirEch("pilates", [
+  ["ankles echBassin twist armcircles echMains", "echCentre echDos equilibre", "echpilates bird deadbug hundred", ""],
+  ["echGenoux legside twist armcross rotEpaule", "equilibre echCentre echPresse", "grandissement echpilates bird deadbug", ""]], { bird: 3, deadbug: 3, hundred: 3 });
+definirEch("haut", [
+  ["echBassin twist armcircles armcross rotEpaule echMains", "echDos echPresse echCentre bandPullApart|equilibre", "echhaut pompesMur", ""],
+  ["ankles legside twist armcircles echMains", "bandRotExt|rqCoiffe echCentre equilibre echFessiers", "pompesMur echhaut", ""]], { bandPullApart: 2, rqCoiffe: 2 });
+definirEch("bas", [
+  ["ankles echGenoux legfwd legside echBassin", "calfraise echFessiers echCentre equilibre", "echbas squat fente sumo", ""],
+  ["ankles legside twist armcircles echMains", "bandWalk|rdl mollet1 equilibre echPresse", "squat echbas lungetwist", ""]], { bandWalk: 2 });
+definirEch("complet", [
+  ["ankles echGenoux legside echBassin armcircles rotEpaule", "echFessiers echDos echCentre calfraise", "echcomplet squat lungetwist pompesMur", ""],
+  ["ankles legfwd echBassin twist armcross echMains", "equilibre echPresse echFessiers echCentre", "squat echcomplet pompesMur lungetwist", ""]]);
