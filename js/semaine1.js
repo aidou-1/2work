@@ -54,7 +54,7 @@ const s1Prochain = s => [1, 2, 3, 4, 5, 6, 7].find(i => !s.f.includes(i)) || 7;
 const s1Eligible = () => !S1() && lire("s1Off") !== "1" && lireHist().length < 3;
 const s1Sport = () => { const p = lireProfil(); return [...(p.sportsPratiques || []), ...(p.sportsEnvie || []), p.sport].find(k => k && ECHS[k]) || "complet"; };
 function s1Jour(n) {   // séance du jour n (1 à 7) : { t, s, c, d, go } ; une semaine de reprise : renfo et Tabata un cran en dessous (6 à 21 min, 34 au plus pour les avancés)
-  const p = lireProfil(), nv = p.niveau || lireNiv(), deb = nv === "debutant", fort = nv === "avance", m = (p.materiel || []).length ? "mien" : "sans", sp = s1Sport(), sr = RENFOS[sp] ? sp : "complet";
+  const p = lireProfil(), nv = p.niveau || lireNiv(), deb = nv === "debutant", fort = ["avance", "expert"].includes(nv), m = (p.materiel || []).length ? "mien" : "sans", sp = s1Sport(), sr = RENFOS[sp] ? sp : "complet";
   const quick = min => ({ t: L(`Renfo express · ${min} min`, `Express strength · ${min} min`), s: L(m === "mien" ? "Tout le corps, avec ton matériel" : "Tout le corps, sans matériel", m === "mien" ? "Full body, with your equipment" : "Full body, no equipment"), c: "#0EA5E9", d: min, go: () => composerExpress({ min, m, z: "tout", int: deb ? "calme" : "normal" }) || composerExpress({ min, m: "sans", z: "tout", int: "normal" }) });
   return [() => TPL.E(sp, "express"), () => quick(8), () => TPL.C("repos"), () => deb ? quick(10) : TPL.R(sr, fort ? "inter" : "debutant"), () => quick(12), () => TPL.T(fort ? "cardio" : "decouverte"), () => TPL.C("soir")][n - 1]();
 }
@@ -66,7 +66,7 @@ function s1Valider(n) {   // appelé par celebrer() à la fin d'une séance lanc
   const s = S1(); if (!s || s.f.includes(n)) return; s.f.push(n); s.j = jourCle(); s1Garder(s); compter("s1_j" + n); if (s.f.length === 7) compter("s1_fini");
 }
 function majS1() {
-  let Z = $("s1Carte"); if (!Z) { const v = $("vitaCarte"); if (!v) return; v.insertAdjacentHTML("beforebegin", `<div class="semaine-carte" id="s1Carte"></div>`); Z = $("s1Carte"); }
+  let Z = $("s1Carte"); if (!Z) { const v = $("jeuCarte"); if (!v) return; v.insertAdjacentHTML("beforebegin", `<div class="semaine-carte" id="s1Carte"></div>`); Z = $("s1Carte"); }
   const s = S1(); Z.classList.toggle("hidden", !(s1Eligible() || (s && !s.fin)));
   if (Z.classList.contains("hidden")) return;
   const pts = f => `<div class="bv-points s1-points">${[1, 2, 3, 4, 5, 6, 7].map(i => `<i class="${f.includes(i) ? "on" : ""}"></i>`).join("")}</div>`;

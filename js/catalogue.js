@@ -68,10 +68,12 @@ const SPLITS = {
 };
 const tempoSec = t => t.split("-").reduce((s, x) => s + (x === "X" ? 1 : +x), 0);
 function seanceSalle(mId, sId, choix) {
-  const M = METHODES[mId], [c, nFr, nEn, , , mp, ac, chP, chA, rir, tempo, rP, rA0, rpe, circuit] = M, S = SPLITS[sId];
+  // le niveau règle le volume (une série de moins en débutant, une de plus sur les exercices de base en expert) et l'effort ; finisseur en expert pour les méthodes qui vont au bout du muscle
+  const M = METHODES[mId], [c, nFr, nEn, , , mp0, ac0, chP, chA, rir0, tempo, rP, rA0, rpe, circuit] = M, S = SPLITS[sId], nv = MU_ORD(lireNiv()), calme = veilleDure(), plus = nv === 0 ? -1 : nv === 3 && !circuit && !calme ? 1 : 0, bout = !circuit && ["hypertrophie", "endurance", "isometrique", "excentrique"].includes(mId);
+  const mp = [Math.max(2, mp0[0] + plus), ...mp0.slice(1)], ac = [Math.max(2, ac0[0] + Math.min(0, plus)), ...ac0.slice(1)], rir = nv === 0 ? "3–4" : nv === 3 && bout && !calme ? "0–1" : rir0, rirDe = id => barreLourde(id) && rir[0] === "0" ? "1" : rir, gMu = id => ({ m: muDe(id), f: "", tp: tempo, rir: parseInt(rirDe(id), 10), ...(muKg(id) && { kg: 1 }) });
   const reposId = "salle:" + mId + ":" + sId, rep = choix ?? reposLu(reposId, rP), k = rP ? rep / rP : 1, rA = r5(rA0 * k), rTour = r5(90 * k);
   const ok = l => l.filter(e => EXERCICES[e]), ex = ok(S[4]), dur = reps => Math.min(90, Math.max(15, reps * tempoSec(tempo) + 4));
-  const presc = (reps, ch) => `${reps} ${L("reps", "reps")} · tempo ${tempo} · ${ch} ${L("du max", "of max")} · RIR ${rir}`;
+  const presc = (reps, ch, id) => `${reps} ${L("reps", "reps")} · tempo ${tempo} · ${ch} ${L("du max", "of max")} · RIR ${rirDe(id)}${MU_LOURD.test(id) && nv > 1 ? L(" · sécurités en place ou partenaire", " · safety bars set or a spotter") : ""}`;
   const plan = [], blocs = [], add = (q) => plan.push(q);
   // 1. échauffement général
   const ech = ok(S[5]); blocs.push({ n: L("Échauffement général", "General warm-up"), l: ech.map(e => [e, "30 s", ""]) });
@@ -86,14 +88,15 @@ function seanceSalle(mId, sId, choix) {
   const nC = L(circuit ? "Circuit" : "Corps de séance", circuit ? "Circuit" : "Main workout"), lignes = [];
   if (circuit) {
     const T = mp[0];
-    for (let t = 1; t <= T; t++) ex.forEach((e, k) => add({ id: e, d: dur(mp[1]), r: k < ex.length - 1 ? rep : t < T ? rTour : 20, ft: k === ex.length - 1 && t < T, bn: nC, lab: nC + " · " + L("tour", "round") + " " + t + "/" + T + " · " + (k + 1) + "/" + ex.length, presc: presc(mp[2], chP) }));
+    for (let t = 1; t <= T; t++) ex.forEach((e, k) => add({ id: e, d: dur(mp[1]), r: k < ex.length - 1 ? rep : t < T ? rTour : 20, ft: k === ex.length - 1 && t < T, bn: nC, lab: nC + " · " + L("tour", "round") + " " + t + "/" + T + " · " + (k + 1) + "/" + ex.length, presc: presc(mp[2], chP, e), g: gMu(e) }));
     ex.forEach(e => lignes.push([e, mp[0] + " " + L("tours", "rounds") + " × " + mp[2], `tempo ${tempo} · ${chP} · ${reposTxt(rep)} ${L("entre exercices", "between exercises")}, ${reposTxt(rTour)} ${L("entre tours", "between rounds")}`]));
   } else ex.forEach((e, k) => {
     const [ser, reps, txt] = k < 2 ? mp : ac, ch = k < 2 ? chP : chA, r = k < 2 ? rep : rA;
-    for (let s = 1; s <= ser; s++) add({ id: e, d: dur(reps), r: s < ser ? r : k < ex.length - 1 ? r + 30 : 20, bn: nC, serie: s, series: ser, lab: EXERCICES[e].nom + " · " + L("série", "set") + " " + s + "/" + ser, presc: presc(txt, ch) });
-    lignes.push([e, ser + " × " + txt, `tempo ${tempo} · ${ch} · RIR ${rir} · ${L("repos", "rest")} ${reposTxt(r)}`]);
+    for (let s = 1; s <= ser; s++) add({ id: e, d: dur(reps), r: s < ser ? r : k < ex.length - 1 ? r + 30 : 20, bn: nC, serie: s, series: ser, lab: EXERCICES[e].nom + " · " + L("série", "set") + " " + s + "/" + ser, presc: presc(txt, ch, e), g: gMu(e) });
+    lignes.push([e, ser + " × " + txt, `tempo ${tempo} · ${ch} · RIR ${rirDe(e)} · ${L("repos", "rest")} ${reposTxt(r)}`]);
   });
   blocs.push({ n: nC, l: lignes });
+  if (nv === 3 && bout && !calme) { const id = ex[ex.length - 1], n = L("Finisseur", "Finisher"); plan[plan.length - 1].r = 30; add({ id, d: 45, r: 30, bn: n, lab: n, presc: L("Enlève un tiers de la charge et va au bout, gestes propres", "Drop a third of the weight and go to the end, clean reps"), g: { m: muDe(id), f: "f", rir: 0 } }); blocs.push({ n, l: [[id, "45 s", L("Un tiers de charge en moins, jusqu’à la dernière répétition propre", "A third less weight, to the last clean rep")]] }); }
   // 4. retour au calme
   const rac = ok(S[6]), nR = L("Retour au calme", "Cool-down"); blocs.push({ n: nR, l: rac.map(e => [e, "30 s", ""]) });
   rac.forEach((e, k) => add({ id: e, d: 30, r: k < rac.length - 1 ? 5 : 0, bn: nR, lab: nR + " · " + (k + 1) + "/" + rac.length }));
@@ -137,7 +140,8 @@ function vueSalle() {
 function vueMethode(k) {
   methodeCourante = k; const M = METHODES[k];
   vue("choicesG", "methode", L(M[1], M[2]), L(M[3], M[4]), () => {
-    $("choicesG").innerHTML = ficheMethode(k);
+    const nv = lireNiv(); $("choicesG").innerHTML = ficheMethode(k); $("choicesG").insertAdjacentHTML("beforeend", `<div class="stepper niv-choix">${NIV_RENFO.map(n => `<button type="button" class="toggle" data-n="${n[0]}" aria-pressed="${n[0] === nv}">${L(n[1], n[2])}</button>`).join("")}</div><p class="niv-txt">${[L("Une série de moins et de la marge : apprends les gestes.", "One set fewer and some margin: learn the movements."), L("Le volume de la méthode.", "The method’s standard volume."), L("Le volume de la méthode, charges proches de ta limite.", "The method’s standard volume, weights close to your limit."), M[14] ? L("Le circuit, avec les charges les plus lourdes que tu tiens proprement.", "The circuit, with the heaviest weights you can hold cleanly.") : L("Une série de plus sur les exercices de base" + (["hypertrophie", "endurance", "isometrique", "excentrique"].includes(k) ? ", presque à l’échec, avec un finisseur." : "."), "One more set on the main lifts" + (["hypertrophie", "endurance", "isometrique", "excentrique"].includes(k) ? ", almost to failure, with a finisher." : "."))][MU_ORD(nv)] || ""}</p>`);
+    $("choicesG").querySelectorAll("[data-n]").forEach(b => b.onclick = () => { ecrireProfil("niveau", b.dataset.n); vueMethode(k); });
     Object.entries(SPLITS).forEach(([s, S]) => { const r = seanceSalle(k, s);
       bouton($("choicesG"), L(S[0], S[1]), L(S[2], S[3]) + " · " + L("environ", "about") + " " + r.total + " min", M[0], () => { ROUTINES.gym = seanceSalle(k, s); CONSEILLES.gym = ROUTINES.gym.exercices; ouvrirRoutine("gym"); }); });
   });
@@ -153,16 +157,16 @@ function vueLibres() {
    3 phases : retour progressif au calme (mobilité douce) → étirements statiques ciblés → respiration lente allongée.
    Étirements : 30 s par muscle et par côté (recommandation courante). Ils améliorent la souplesse et la détente ;
    ils ne préviennent pas les courbatures (revues publiées) : on le dit honnêtement. */
-// [id, titre FR, titre EN, quand FR, quand EN, couleur, mobilité douce, étirements, respiration (s), conseil FR, conseil EN]
+// [id, titre FR, titre EN, quand FR, quand EN, couleur, mise en douceur (debout), étirements par ordre d'importance, 0, [conseil FR, EN]] ; séance construite par seanceEtir (js/etirements.js)
 const RECUPS = [
-  ["course", "Après la course ou le cardio", "After running or cardio", "Mollets, ischios, quadriceps, hanches", "Calves, hamstrings, quads, hips", "#0EA5E9", ["ankles", "armcircles", "twist"], ["molletMur", "soleaire", "quadDebout", "ischioCouche", "fenteBasse", "figure4"], 90, ["Marche 2 à 3 minutes avant de commencer : le cœur redescend en douceur.", "Walk for 2 to 3 minutes before starting: your heart rate comes down gently."]],
-  ["jambes", "Après une séance jambes", "After a leg session", "Quadriceps, ischios, fessiers, adducteurs", "Quads, hamstrings, glutes, adductors", "#AD5A0C", ["ankles", "catcow"], ["quadDebout", "fenteBasse", "ischioCouche", "figure4", "papillon", "molletMur"], 90, ["Étire sans forcer : des muscles fatigués se blessent plus facilement.", "Stretch without forcing: tired muscles are easier to strain."]],
-  ["haut", "Après une séance haut du corps", "After an upper-body session", "Pectoraux, épaules, dos, bras, nuque", "Chest, shoulders, back, arms, neck", "#6236C9", ["armcircles", "twist"], ["murPecs", "brasCroise", "triceps", "dosMains", "nuqueLat", "enfantStat"], 90, ["Relâche les épaules loin des oreilles à chaque expiration.", "Drop your shoulders away from your ears on every breath out."]],
-  ["complet", "Après une séance complète", "After a full-body session", "Du haut en bas du corps", "From head to toe", "#3949AB", ["catcow", "armcircles"], ["quadDebout", "ischioCouche", "fenteBasse", "murPecs", "brasCroise", "torsionAllongee", "enfantStat"], 90, ["Bois un grand verre d’eau pendant ou juste après ces étirements.", "Drink a large glass of water during or right after these stretches."]],
-  ["collectif", "Après un sport collectif ou de raquette", "After a team or racket sport", "Adducteurs, ischios, quadriceps, mollets, hanches", "Adductors, hamstrings, quads, calves, hips", "#16A34A", ["ankles", "twist"], ["papillon", "fenteLatTenue", "ischioCouche", "quadDebout", "molletMur", "figure4"], 90, ["Les changements de direction sollicitent les adducteurs : prends ton temps sur ces étirements.", "Changes of direction load the adductors: take your time on these stretches."]],
-  ["bureau", "Après une journée assise", "After a day sitting", "Nuque, pectoraux, hanches, dos", "Neck, chest, hips, back", "#64748B", ["grandissement", "catcow"], ["nuqueLat", "murPecs", "fenteBasse", "figure4", "torsionAllongee", "enfantStat"], 90, ["Ouvre ce que la position assise ferme : l’avant des hanches et la poitrine.", "Open what sitting closes: the front of the hips and the chest."]],
-  ["soir", "Avant de dormir", "Before bed", "Dos, hanches, respiration lente", "Back, hips, slow breathing", "#4338CA", ["catcow"], ["enfantStat", "genouxPoitrine", "torsionAllongee", "figure4", "papillon"], 180, ["Lumière tamisée, téléphone en mode avion après la séance : ton sommeil sera meilleur.", "Dim the lights and put your phone in flight mode afterwards: you will sleep better."]],
-  ["repos", "Jour de repos (récupération active)", "Rest day (active recovery)", "Mobilité douce et étirements longs", "Gentle mobility and long stretches", "#0D9488", ["catcow", "armcircles", "ankles", "twist", "hip9090"], ["cascade", "chien", "fenteBasse", "figure4", "enfantStat"], 120, ["Bouger doucement un jour de repos aide à se sentir moins raide le lendemain.", "Moving gently on a rest day helps you feel less stiff the next day."]]
+  ["course", "Après la course ou le cardio", "After running or cardio", "Mollets, ischios, quadriceps, hanches", "Calves, hamstrings, quads, hips", "#0EA5E9", ["ankles", "echBassin"], ["molletMur", "quadDebout", "soleaire", "etTfl", "etDemiSplit", "fenteBasse", "figure4", "etOrteils", "ischioCouche"], 0, ["Marche 2 à 3 minutes avant de commencer : le cœur redescend en douceur.", "Walk for 2 to 3 minutes before starting: your heart rate comes down gently."]],
+  ["jambes", "Après une séance jambes", "After a leg session", "Quadriceps, ischios, fessiers, adducteurs", "Quads, hamstrings, glutes, adductors", "#AD5A0C", ["ankles", "echBassin"], ["quadDebout", "etIschioDebout", "etPigeon", "etSofa", "papillon", "molletMur", "figure4", "etTibial", "ischioCouche"], 0, ["Étire sans forcer : des muscles fatigués se blessent plus facilement.", "Stretch without forcing: tired muscles are easier to strain."]],
+  ["haut", "Après une séance haut du corps", "After an upper-body session", "Pectoraux, épaules, dos, bras, nuque", "Chest, shoulders, back, arms, neck", "#6236C9", ["armcircles", "twist"], ["murPecs", "etDorsal", "brasCroise", "triceps", "etBiceps", "nuqueLat", "poignets", "etExtPoignets", "thread", "enfantStat"], 0, ["Relâche les épaules loin des oreilles à chaque expiration.", "Drop your shoulders away from your ears on every breath out."]],
+  ["complet", "Après une séance complète", "After a full-body session", "Du haut en bas du corps", "From head to toe", "#3949AB", ["armcircles", "twist", "echBassin"], ["quadDebout", "murPecs", "etDemiSplit", "fenteBasse", "etDorsal", "figure4", "molletMur", "torsionAllongee", "papillon", "brasCroise", "enfantStat"], 0, ["Bois un grand verre d’eau pendant ou juste après ces étirements.", "Drink a large glass of water during or right after these stretches."]],
+  ["collectif", "Après un sport collectif ou de raquette", "After a team or racket sport", "Adducteurs, ischios, quadriceps, mollets, hanches", "Adductors, hamstrings, quads, calves, hips", "#16A34A", ["ankles", "twist"], ["fenteLatTenue", "quadDebout", "molletMur", "etDemiSplit", "etGrenouille", "figure4", "fenteBasse", "papillon", "torsionAllongee"], 0, ["Les changements de direction sollicitent les adducteurs : prends ton temps sur ces étirements.", "Changes of direction load the adductors: take your time on these stretches."]],
+  ["bureau", "Après une journée assise", "After a day sitting", "Nuque, pectoraux, hanches, dos", "Neck, chest, hips, back", "#64748B", ["grandissement", "echDos"], ["fenteBasse", "murPecs", "nuqueLat", "etDorsal", "etFessierChaise", "etElevateur", "etExtPoignets", "thread", "etSphinx", "torsionAllongee"], 0, ["Ouvre ce que la position assise ferme : l’avant des hanches et la poitrine.", "Open what sitting closes: the front of the hips and the chest."]],
+  ["soir", "Avant de dormir", "Before bed", "Dos, hanches, respiration lente", "Back, hips, slow breathing", "#4338CA", ["cascade"], ["etHappyBaby", "torsionAllongee", "enfantStat", "figure4", "papillon", "etTorsionAssise", "etJambesMur", "etDorsal"], 0, ["Lumière tamisée, téléphone en mode avion après la séance : ton sommeil sera meilleur.", "Dim the lights and put your phone in flight mode afterwards: you will sleep better."]],
+  ["repos", "Jour de repos (récupération active)", "Rest day (active recovery)", "Mobilité douce et étirements longs", "Gentle mobility and long stretches", "#0D9488", ["armcircles", "echBassin", "twist"], ["etSquatProfond", "etLezard", "fenteBasse", "etPigeon", "etDorsal", "chien", "etTorsionAssise", "figure4", "lateralDebout", "torsionAllongee"], 0, ["Bouger doucement un jour de repos aide à se sentir moins raide le lendemain.", "Moving gently on a rest day helps you feel less stiff the next day."]]
 ];
 const unilat = id => /mi-temps|halfway|chaque côté|each side/i.test(EXERCICES[id].description);
 /* Changements en cours d'exercice (côté, jambe, bras, main, pied, sens) : lus dans la description (« Change de jambe à mi-temps »…),
@@ -199,7 +203,8 @@ const ORDRE_SP = { has: () => true };
 const POSTURE = Object.fromEntries(["bxAigle bxGlisses figure4 ischioCouche pont pontuni deadbug bxRelevesAlt genouxPoitrine torsionAllongee wipers pedalage hollow crunchInverse",
   "openbook bxMoulin bxClam planchelat copenhague", "cobra superman scorpion", "thread catcow bird enfantStat enfant hydrant donkeyKick",
   "hip9090 papillon russian straddle flexionAssise", "fenteBasse bxLancerGenoux", "scap planchetouch tspin inchworm dogpedal ours pompes chien bxPompeYoga"].flatMap((l, r) => l.split(" ").map(id => [id, r])));
-const postureDe = id => id === "relaxation" ? -1 : id in POSTURE ? POSTURE[id] : (([, r] = [[/^(allongé )?sur le dos/i, 0], [/sur le côté/i, 1], [/sur le ventre/i, 2], [/quatre pattes/i, 3], [/^assis/i, 4], [/genou au sol|à genoux/i, 5], [/planche|position de pompe/i, 6]].find(([x]) => x.test((EXERCICES[id] || {}).description || "")) || [0, 7]) => r)();
+const LIT_POSTURE = [[/^debout|^pieds|^standing|^feet/i, 7], [/^(allongé )?sur le dos|^(lie|lying)?( flat)? ?on your back/i, 0], [/(allongé|couché|^)\s?sur le côté|on your side/i, 1], [/(sur le|à plat) ventre|on your (stomach|belly|front)|face down/i, 2], [/quatre pattes|all fours|hands and knees/i, 3], [/^assis|^sit(ting)?\b|^seated/i, 4], [/genou au sol|à genoux|knee on the (floor|ground)|knee down|kneeling|^kneel/i, 5], [/planche|position de pompe|plank|push-up position/i, 6]];   // lue dans la consigne, en français ou en anglais
+const postureDe = id => id === "relaxation" ? -1 : id in POSTURE ? POSTURE[id] : (LIT_POSTURE.find(([x]) => x.test((EXERCICES[id] || {}).description || "")) || [0, 7])[1];
 const NIV_EX = { jumpingJack: 1, bxGarde: 1, bxJab: 1, lungetwist: 2, bfGarde: 1, kneeup: 2, heelkick: 2, footwork: 2, bxCorde: 2, bxDirect: 2, slips: 2, bxAli: 3, climbers: 3, bxRoule: 3, shadow: 3, chasseGarde: 3, askip: 3, skater: 3, squatsaute: 4, bxCombo: 4, bfCombo: 4 };
 // sens : "sol" (posture croissante), "calme" (décroissante, respiration à la fin), "niv" (intensité croissante)
 const trierFlux = (ids, sens) => ids.map((x, i) => [x, i]).sort(([a, i], [b, j]) => (sens === "echauff" ? AXE_ECH.indexOf(a)-AXE_ECH.indexOf(b) : sens === "niv" ? (NIV_EX[a] || 2) - (NIV_EX[b] || 2) : sens === "calme" ? postureDe(b) - postureDe(a) : postureDe(a) - postureDe(b)) || i - j).map(([x]) => x);
@@ -207,28 +212,16 @@ const sensBloc = n => /mobilité articulaire|joint mobility/i.test(n) ? "echauff
 function bandeauCote(t, flash) { const b = $("cote"); b.textContent = t; b.classList.toggle("hidden", !t); b.classList.toggle("flash", !!flash); }
 function changerCote(e, j) {   // j-ième changement de l'exercice e
   const c = changements(e.id), [, fr, en] = c.t[j]; bandeauCote("↔ " + L(fr, en), 1); parler(langueVoix === "fr" ? fr : en, 0, 1);
+  if (c.double && c.t.length === 1) $("mediaBox").querySelector("video")?.classList.toggle("miroir");   // la vidéo montre un seul côté : elle se retourne pour l'autre
   bip(660, 120, .15); bip(880, 160, .15, "sine", .14); vibrer([40, 60, 40]);
   setTimeout(() => { if (!$("cote").classList.contains("hidden") && liste[index] === e) bandeauCote(c.seg[LANGUE === "en" ? 1 : 0][j + 1]); }, 2500);
-}
-function seanceRecup(id) {
-  const [, tFr, tEn, mFr, mEn, c, mob, etir, souffle, cs] = RECUPS.find(r => r[0] === id), ok = l => l.filter(e => EXERCICES[e]);
-  const plan = [], blocs = [], add = (bn, e, d, i, n) => plan.push({ id: e, d, r: 0, bn, lab: bn + " · " + i + "/" + n });
-  const nM = L("Retour progressif au calme", "Gradual cool-down"), nE = L("Étirements ciblés", "Targeted stretches"), nR = L("Respiration et relâchement", "Breathing and relaxation");
-  const m = ok(mob), e = ok(etir), dm = id === "repos" ? 45 : 30;
-  m.forEach((x, k) => add(nM, x, dm, k + 1, m.length)); blocs.push([nM, m.map(x => [x, dm + " s"]), L("Mouvements lents et amples pour faire redescendre le cœur et la respiration.", "Slow, wide movements to bring your heart rate and breathing down.")]);
-  e.forEach((x, k) => add(nE, x, unilat(x) ? 60 : 40, k + 1, e.length)); blocs.push([nE, e.map(x => [x, unilat(x) ? L("2 × 30 s", "2 × 30 s") : "40 s"]), L("Position tenue, sans à-coups, tension légère et jamais douloureuse. « 2 × 30 s » = 30 s de chaque côté.", "Held position, no bouncing, mild tension and never painful. “2 × 30 s” = 30 s each side.")]);
-  add(nR, "relaxation", souffle, 1, 1); blocs.push([nR, [["relaxation", Math.round(souffle / 60 * 10) / 10 + " min"]], L("Inspire 4 s par le nez en gonflant le ventre, expire 6 s par la bouche : le corps passe en mode récupération.", "Breathe in for 4 s through your nose, filling your belly, and out for 6 s: your body switches to recovery mode.")]);
-  const total = Math.round(plan.reduce((s, q) => s + q.d, 0) / 60);
-  const html = `<li class="etude prog-carte-jour" style="--accent:${c}"><div><small><b>${L(mFr, mEn)}</b></small><small>💡 ${L(...cs)}</small></div></li>`
-    + blocs.map(([n, l, d]) => `<li class="bloc-titre"><div><b>${n}</b><small>${d}</small></div></li>` + l.map(([x, a]) => `<li class="bloc-ex">${vignette(x)}<div><b>${EXERCICES[x].nom}</b><small>${EXERCICES[x].muscles}</small></div><span class="duree">${a}</span></li>`).join("")).join("");
-  return { type: "calme", recup: 1, fixe: true, couleur: c, plan, exercices: plan.map(q => q.id), listeHtml: html, rpe: "1–2", total, titre: L(tFr, tEn), titreFr: tFr, detail: "" };
 }
 function ficheRecup() {
   return `<details class="prog-info" style="--c:#0F8A78"><summary>${L("Bien récupérer : le guide", "Recovering well: the guide")}</summary>
     <h3>${L("Pourquoi un retour au calme ?", "Why cool down?")}</h3><p>${L("Après l’effort, le cœur bat encore vite et les muscles sont chauds. Quelques minutes de mouvements lents puis d’étirements permettent de redescendre progressivement, de retrouver de l’amplitude et de passer du mode « effort » au mode « récupération ».", "After exercise your heart is still racing and your muscles are warm. A few minutes of slow movement then stretching bring you down gradually, restore range of motion and switch you from “effort” mode to “recovery” mode.")}</p>
     <h3>${L("Les 3 phases d’une séance", "The 3 phases of a session")}</h3><ul class="prog-obj">
       <li><b>${L("Retour progressif", "Gradual cool-down")}</b> — ${L("2 à 3 minutes de mobilité douce, le cœur redescend.", "2 to 3 minutes of gentle mobility as your heart rate drops.")}</li>
-      <li><b>${L("Étirements statiques", "Static stretches")}</b> — ${L("30 secondes par muscle et par côté, sans à-coups.", "30 seconds per muscle and per side, no bouncing.")}</li>
+      <li><b>${L("Étirements statiques", "Static stretches")}</b> — ${L("debout puis au sol, 30 à 45 secondes par côté, avec un 2e passage pour les muscles les plus sollicités.", "standing then on the floor, 30 to 45 seconds per side, with a second pass for the hardest-worked muscles.")}</li>
       <li><b>${L("Respiration lente", "Slow breathing")}</b> — ${L("1 à 3 minutes allongé, l’expiration plus longue que l’inspiration.", "1 to 3 minutes lying down, breathing out longer than in.")}</li></ul>
     <h3>${L("Les règles d’or de l’étirement", "Golden rules of stretching")}</h3><ul class="prog-obj">
       <li>${L("Une tension légère, jamais de douleur.", "Mild tension, never pain.")}</li><li>${L("Pas de rebonds : on tient la position et on respire.", "No bouncing: hold the position and breathe.")}</li>
@@ -242,12 +235,12 @@ function ficheRecup() {
 }
 function vueCalme() {
   vue("choicesR", "calme", "Retour au calme", L("Récupère après ta séance : mobilité douce, étirements ciblés et respiration.", "Recover after your workout: gentle mobility, targeted stretches and breathing."), () => {
-    $("choicesR").innerHTML = `<h2 class="sec">${L("À la carte", "À la carte")}</h2>`;
-    bouton($("choicesR"), "Étirements par zone", "10 séances réglables, une par zone du corps", "#2A9D8F", () => vueK("etir", "Étirements", "Choisis la zone du corps à étirer."));
-    bouton($("choicesR"), "Cohérence cardiaque", "Respiration guidée : express, classique, récupération", "#3B82C4", () => vueK("coherence", "Cohérence cardiaque", "Choisis ta séance de respiration."));
-    $("choicesR").insertAdjacentHTML("beforeend", `<h2 class="sec">${L("Après quoi ?", "After what?")}</h2>` + ficheRecup());
-    RECUPS.forEach(([id, tFr, tEn, mFr, mEn, c]) => { const r = seanceRecup(id);
-      bouton($("choicesR"), L(tFr, tEn), L(mFr, mEn) + " · " + r.total + " min", c, () => { ROUTINES.recup = seanceRecup(id); CONSEILLES.recup = ROUTINES.recup.exercices; ouvrirRoutine("recup"); }); });
+    const Z = $("choicesR"); Z.innerHTML = `${chipsEtir()}<h2 class="sec">${L("Après quoi ?", "After what?")}</h2>`; brancherEtir(vueCalme);
+    RECUPS.forEach(r => bouton(Z, L(r[1], r[2]), L(r[3], r[4]) + " · " + seanceEtir(r).total + " min", r[5], () => lancerEtir(r)));
+    Z.insertAdjacentHTML("beforeend", `<h2 class="sec">${L("À la carte", "À la carte")}</h2>`);
+    bouton(Z, "Étirements par zone", L("10 zones du corps, de la nuque aux chevilles", "10 body areas, from neck to ankles"), "#2A9D8F", vueEtir);
+    bouton(Z, "Cohérence cardiaque", "Respiration guidée : express, classique, récupération", "#3B82C4", () => vueK("coherence", "Cohérence cardiaque", "Choisis ta séance de respiration."));
+    Z.insertAdjacentHTML("beforeend", ficheRecup());
   });
 }
 
@@ -354,6 +347,9 @@ function phasesEch(cle,v) {
     sauts:["echathle","rnBras","atBondsAlternes","atImpulsion"],
     lancers:["echDos","echPresse","atRotationLancer"]
   };
+  // version C : d'autres gammes pour chaque famille
+  if(v===2) return [...(obj==="lancers"?[["legfwd","twist","armcross","rotEpaule","echMains"],["mollet1","echFessiers","echDos","rdl"]]:phases.slice(0,2)),
+    {sprint:["rnBras","atMarcheHaies","heelkick","atBondsAlternes"],fond:["echcourse","rnBras","kneeup","rnPetitsSauts"],sauts:["echathle","atHaieVide","askip","atBondsAlternes"],lancers:["rnBras","echPresse","atRotationLancer"]}[obj]||phases[2],obj==="lancers"?[]:phases[3]];
   if(obj==="lancers" && v===1) return [["legside","armcross","rotEpaule","echMains","echBassin"],["calfraise","equilibre","echCentre"],["echPresse","atRotationLancer"],[]];
   return [obj==="lancers"?["echBassin","twist","armcircles","rotEpaule","echMains"]:phases[0],
     obj==="lancers"?["echCentre","echFessiers","equilibre","calfraise"]:phases[1],
@@ -409,6 +405,8 @@ function vueEch(cle,intense=false) {
     options.checked=intense;
     FMT_ECH.forEach(([f, nFr, nEn, , , uFr, uEn]) => { const s = seanceEch(cle, f, undefined, intense);
       bouton($("choicesE"), `${L(nFr, nEn)} · ${s.total} min`, `${L(uFr, uEn)} ${s.exercices.length} ${L("exercices", "exercises")}`, R.couleur, () => { ROUTINES.ech = seanceEch(cle, f, undefined, intense); CONSEILLES.ech = ROUTINES.ech.exercices; ouvrirRoutine("ech"); }); });
+    if (MOB_SP[cle]) { $("choicesE").insertAdjacentHTML("beforeend", `<h2 class="sec">${L("Seulement la mobilité", "Mobility only")}</h2>`);
+      bouton($("choicesE"), nomMob(cle), L(`${dureeMob()} min sur un tapis, 3 versions : au réveil, un jour de repos ou avant ton échauffement`, `${dureeMob()} min on a mat, 3 versions: on waking, on a rest day or before your warm-up`), R.couleur, () => lancerMob(cle)); }
     $("choicesE").insertAdjacentHTML("beforeend", `<h2 class="sec">${L("Personnaliser", "Customise")}</h2>`);
     bouton($("choicesE"), L("Version libre", "Free version"), L(`${R.exercices.length} exercices à modifier : ajoute, retire, règle la durée et enregistre-la`, `${R.exercices.length} exercises to edit: add, remove, set the length and save it`), R.couleur, () => ouvrirRoutine(cle));
   });
@@ -433,7 +431,9 @@ const triPref = (a, b) => scorePref(b) - scorePref(a);
 const groupesPref = G => [...G].sort((a, b) => Math.max(...b[2].split(" ").map(scorePref)) - Math.max(...a[2].split(" ").map(scorePref)));   // familles les plus proches de tes réponses en premier
 const tesSports = (C, l, ajouter) => { if (!l.length) return; C.insertAdjacentHTML("beforeend", `<h2 class="sec">${L("Tes sports", "Your sports")}</h2>`); l.forEach(ajouter); };
 function listeSports() {   // guide en tête, sports regroupés par famille (reconstruit à chaque ouverture pour suivre la langue)
-  const C = $("choicesC"); C.innerHTML = ficheEch();
+  const C = $("choicesC"); C.innerHTML = "";
+  bouton(C, L("Mobilité", "Mobility"), L("Réveille tout ton corps, quel que soit ton sport : 5, 10 ou 15 min, 3 versions", "Wake up your whole body, whatever your sport: 5, 10 or 15 min, 3 versions"), "#10B981", () => vueMob("corps"));
+  C.insertAdjacentHTML("beforeend", ficheEch());
   const F = sportsFrequents(GROUPES_ECH.flatMap(g => g[2].split(" "))); tesSports(C, F, k => parCat[k] && C.appendChild(parCat[k]));
   groupesPref(GROUPES_ECH).forEach(([fr, en, l]) => { const r = l.split(" ").filter(k => !F.includes(k)).sort(triPref); if (!r.length) return; C.insertAdjacentHTML("beforeend", `<h2 class="sec">${L(fr, en)}</h2>`); r.forEach(k => parCat[k] && C.appendChild(parCat[k])); });
   Object.values(parCat).forEach(b => !b.isConnected && C.appendChild(b));
@@ -464,9 +464,10 @@ const RENFOS = {
   complet: ["Tout le corps", "Whole body", "Une séance complète développe force et endurance de la tête aux pieds, avec un temps de prévention pour les épaules et l’équilibre.", "A full-body session builds strength and endurance from head to toe, with a prevention block for the shoulders and balance.", ["equilibre", "rotEpaule", "bird"], "complet"]
 };
 // [id, nom FR, EN, tours, effort (s), repos (s), récup entre tours (s), RPE, nb d'exercices, texte FR, EN]
-const NIV_RENFO = [["debutant", "Débutant", "Beginner", 2, 30, 30, 60, "5–6", 6, "2 tours de 6 exercices, 30 s d’effort et 30 s de repos : on apprend les bons gestes.", "2 rounds of 6 exercises, 30 s work and 30 s rest: learn good technique."],
-  ["inter", "Intermédiaire", "Intermediate", 3, 40, 20, 60, "6–7", 8, "3 tours de 8 exercices, 40 s d’effort et 20 s de repos.", "3 rounds of 8 exercises, 40 s work and 20 s rest."],
-  ["avance", "Avancé", "Advanced", 4, 45, 15, 90, "7–8", 8, "4 tours de 8 exercices, 45 s d’effort et 15 s de repos.", "4 rounds of 8 exercises, 45 s work and 15 s rest."]];
+const NIV_RENFO = [["debutant", "Débutant", "Beginner", 2, 30, 30, 60, "5–6", 6, "On apprend les bons gestes : variantes simples, 3 répétitions en réserve à chaque série.", "Learn good technique: simple variations, 3 reps in reserve on every set."],
+  ["inter", "Intermédiaire", "Intermediate", 3, 40, 20, 60, "6–7", 8, "Les mouvements complets, à rythme régulier, 2 répétitions en réserve.", "Full movements at a steady pace, 2 reps in reserve."],
+  ["avance", "Avancé", "Advanced", 4, 45, 15, 90, "7–8", 8, "Descente freinée de 3 secondes et variantes plus dures, 1 seule répétition en réserve.", "3-second lowering and harder variations, only 1 rep in reserve."],
+  ["expert", "Expert", "Expert", 4, 50, 15, 90, "9", 8, "Les variantes les plus dures, presque jusqu’à l’échec. Pour toi si tu t’entraînes depuis au moins un an, trois fois par semaine.", "The hardest variations, almost to failure. For you if you have trained three times a week for at least a year."]];
 const exHtml = l => l.map(([x, a]) => `<li class="bloc-ex">${vignette(x)}<div><b>${EXERCICES[x].nom}</b><small>${EXERCICES[x].muscles}</small></div><span class="duree">${a}</span></li>`).join("");
 const blocHtml = ([n, l, d]) => `<li class="bloc-titre"><div><b>${n}</b><small>${d}</small></div></li>` + exHtml(l);
 // séance à blocs (prévention des clubs, Quick start) : blocs = [[nom, description, [[id, secondes], …], repos entre exercices], …]
@@ -478,30 +479,46 @@ function seanceBlocs({ blocs, couleur, titre, intro, rpe = "3–6", cat = "", ..
   return { type: "seance", fixe: true, couleur, plan, exercices: plan.map(q => q.id), total: Math.round(plan.reduce((t, q) => t + q.d + q.r, 0) / 60), rpe, titre, titreFr: titre, detail: "", cat,
     listeHtml: `<li class="etude prog-carte-jour" style="--accent:${couleur}"><div><small>${intro}</small></div></li>` + aff.map(blocHtml).join(""), ...plus };
 }
+/* Format d'une séance de renfo, au choix (clé « renfoFmt ») : « muscle » = toutes les séries d'un exercice, 60 à 90 s de repos, puis le suivant ;
+   « circuit » = les exercices s'enchaînent, repos en fin de tour. */
+const FMT_RENFO = [["muscle", "Muscle par muscle", "Muscle by muscle"], ["circuit", "Circuit", "Circuit"]], lireFmt = () => lire("renfoFmt") === "circuit" ? "circuit" : "muscle";
+const fmtHtml = () => `<div class="stepper niv-choix fmt-choix" role="group" aria-label="${L("Format de la séance", "Workout format")}">${FMT_RENFO.map(([k, f, e]) => `<button class="toggle" data-fmt="${k}" aria-pressed="${lireFmt() === k}">${L(f, e)}</button>`).join("")}</div><p class="niv-txt">${lireFmt() === "circuit" ? L("Les exercices s’enchaînent : plus court et plus de souffle.", "Exercises run back to back: shorter and more cardio.") : L("Toutes les séries d’un exercice, avec 60 à 90 s de repos : le muscle travaille à fond.", "All sets of one exercise, with 60 to 90 s rest: the muscle works fully.")}</p>`;
+const brancherFmt = (Z, fn) => Z.querySelectorAll("[data-fmt]").forEach(b => b.onclick = () => { stocker("renfoFmt", b.dataset.fmt); fn(); });
 function seanceRenfo(grp, mat, niv, choix) {
+  // corps entier, haut ou bas : le moteur muscle par muscle (js/muscles.js)
+  if (["haut", "bas", "complet"].includes(grp)) { const s = seanceMuscles({ m: MU_ZONES.find(z => z[0] === grp)[3].split(" "), min: { debutant: 20, inter: 35, avance: 45, expert: 50 }[niv] || 35, mat: mat ? monMatos().length ? "mien" : "salle" : "sans", niv, fmt: lireFmt() }); return s; }
   // FOOT : même progression et mêmes repos que Force, avec repli sans matériel.
   if (grp === "foot" && typeof SP !== "undefined" && SP.foot) {
-    const P = spPref("foot"), n = { debutant: "debutant", inter: "club", avance: "compet" }[niv] || "club";
+    const P = spPref("foot"), n = { debutant: "debutant", inter: "club", avance: "compet", expert: "compet" }[niv] || "club";
     // version A fixe ici : les boutons de version ouvriraient la séance de foot hors du contexte Renfo
     const { relancer, nv, ...s } = spSeance("foot", "force", { mat: mat ? P.mat : [], niv: n, v: 0 }); return s;
   }
   const cle = SEANCE(grp) + (mat ? "Mat" : ""), R = ROUTINES[cle], F = RENFOS[grp], E = ECHS[grp], ok = l => l.filter(e => EXERCICES[e]);
-  const [, nFr, nEn, tours, eff, rep0, rt0, rpe, nb] = NIV_RENFO.find(n => n[0] === niv), plan = [], blocs = [];
-  const reposId = "renfo:" + cle + ":" + niv, rep = choix ?? reposLu(reposId, rep0), rt = r5(rt0 * (rep0 ? rep / rep0 : 1));
+  const doux = veilleDure(), nvS = doux && niv === "expert" ? "avance" : niv, [, nFr, nEn, tours, eff, rep00, rt0, rpe, nb0] = NIV_RENFO.find(n => n[0] === nvS), plan = [], blocs = [];
+  // muscle par muscle : 5 exercices, séries groupées et vrai repos ; circuit : les exercices s'enchaînent
+  const series = lireFmt() === "muscle", N = { ...MU_NIV[nvS], w: eff, ...(doux && { rir: 2 }) }, rep0 = series ? { debutant: 45, inter: 60, avance: 75, expert: 75 }[nvS] : rep00, nb = series ? 5 : nb0;
+  const reposId = "renfo:" + cle + ":" + niv + (series ? ":s" : ""), rep = choix ?? reposLu(reposId, rep0), rt = r5(rt0 * (rep0 ? rep / rep0 : 1));
   const bloc = (n, l, t, r, rT, desc, aff) => {
     for (let i = 1; i <= t; i++) l.forEach(([x, dd], k) => plan.push({ id: x, d: dd, r: k < l.length - 1 ? r : i < t ? rT : 15, bn: n, t: i, tt: t, ft: k === l.length - 1 && i < t,
       lab: n + (t > 1 ? L(" · tour {t}/{n}", " · round {t}/{n}").replace("{t}", i).replace("{n}", t) : "") + ` · ${k + 1}/${l.length}` }));
-    if (grp === "course" && n === L("Circuit principal", "Main circuit")) plan.filter(q => q.bn === n).forEach(q => q.presc = RPE_SP(rpe, L("4 à 6 répétitions lentes, puis repos ; change de côté à mi-temps si nécessaire. Garde 2 à 3 répétitions en réserve.", "4 to 6 slow reps, then rest; switch sides halfway when needed. Keep 2 to 3 reps in reserve.")));
+    if (grp === "course" && nvS !== "expert" && n === nP) plan.filter(q => q.bn === n).forEach(q => q.presc = RPE_SP(rpe, L("4 à 6 répétitions lentes, puis repos ; change de côté à mi-temps si nécessaire. Garde 2 à 3 répétitions en réserve.", "4 to 6 slow reps, then rest; switch sides halfway when needed. Keep 2 to 3 reps in reserve.")));
     blocs.push([n, l.map(([x, dd]) => [x, aff ? aff(x, dd) : dd + " s"]), desc]); };
-  const cote = x => unilat(x) ? 60 : 40, aff2 = (x, d) => unilat(x) ? "2 × 30 s" : d + " s";
-  const ech = ok([E[0][0], E[1][0], E[1][1], E[2][0]]), main = ok(grp === "course" ? (mat && niv !== "debutant" ? ["goblet", "rnFenteSol", "bxKbSouleve", "pont", "mollet1", "bird", "planchelat", "deadbug"] : ["squat", "rnFenteSol", "rdl", "pont", "calfraise", "bird", "planchelat", "deadbug"]) : R.exercices).slice(0, nb), prev = ok(F[4]), rac = ok(RECUPS.find(r => r[0] === F[5])[7]).slice(0, 3);
+  const nP = series ? L("Bloc principal", "Main block") : L("Circuit principal", "Main circuit"), cote = x => unilat(x) ? 60 : 40, aff2 = (x, d) => unilat(x) ? "2 × 30 s" : d + " s";
+  const ech = ok([E[0][0], E[1][0], E[1][1], E[2][0]]), main = ok(grp === "course" ? (mat && niv !== "debutant" ? ["goblet", "rnFenteSol", "bxKbSouleve", "pont", "mollet1", "bird", "planchelat", "deadbug"] : ["squat", "rnFenteSol", "rdl", "pont", "calfraise", "bird", "planchelat", "deadbug"]) : R.exercices).slice(0, nb), prev = ok(F[4]), rac = trierFlux(ok(RECUPS.find(r => r[0] === F[5])[7]).filter(x => !ETIR_MAT.chaise[1].includes(x)).slice(0, 3), "calme");
   bloc(L("Échauffement", "Warm-up"), ech.map(x => [x, 30]), 1, 5, 0, L("4 exercices pour monter en température et préparer les articulations.", "4 exercises to warm up and prepare your joints."));
-  bloc(L("Circuit principal", "Main circuit"), main.map(x => [x, eff]), tours, rep, rt, L(`${tours} tours · ${eff} s d’effort / ${rep} s de repos · ${rt} s de récupération entre les tours`, `${tours} rounds · ${eff} s work / ${rep} s rest · ${rt} s recovery between rounds`), (x, d) => tours + " × " + d + " s");
+  // descente freinée (avancé) puis répétitions et demie (expert) sur les gestes de force ; sauts et gestes vifs : vite et propre
+  const dur = x => { const f = MU_SENS[x] && !INTENSE_AJ.test(x) ? ["n", "n", "l", "d"][MU_ORD(nvS)] : null, m = muDe(x); const cote = !!(changements(x) || {}).double && !DEUX_PASSAGES.includes(x), Nx = cote && !series ? { ...N, w: Math.round(eff / 2) } : N;   // circuit : le temps se partage entre les deux côtés ; séries : chaque côté a le sien
+    return f ? muSerie(x, f, Nx, m) : { id: x, d: eff, g: { m, f: posture(x) ? "t" : f || "", ...(!INTENSE_AJ.test(x) && { rir: N.rir }) }, presc: INTENSE_AJ.test(x) ? L("Vite et haut, réceptions douces : arrête-toi dès que tu ralentis", "Fast and high, soft landings: stop as soon as you slow down") : posture(x) ? L(`Tiens ${eff} s sans relâcher`, `Hold ${eff} s without letting go`) : L(`${eff} s sans t’arrêter · geste propre, même rythme`, `${eff} s non-stop · clean form, same pace`) }; };
+  if (series) { const l = main.map(dur); l.forEach((x, k) => { for (let s = 1; s <= tours; s++) plan.push({ id: x.id, d: x.d, r: s < tours ? (x.uni || x.deux ? Math.min(rep, 45) : rep) : k < l.length - 1 ? rep + 15 : 30, bn: nP, serie: s, series: tours, lab: `${EXERCICES[x.id].nom} · ${L("série", "set")} ${s}/${tours}`, presc: x.presc, g: x.g }); });
+    blocs.push([nP, l.map(x => [x.id, tours + " × " + (x.uni || x.deux ? "2 × " : "") + eff + " s"]), L(`${tours} séries par exercice · ${rep} s de repos entre les séries`, `${tours} sets per exercise · ${rep} s rest between sets`)]);
+    if (grp === "course" && nvS !== "expert") plan.filter(q => q.bn === nP).forEach(q => q.presc = RPE_SP(rpe, L("4 à 6 répétitions lentes, puis repos ; change de côté à mi-temps si nécessaire. Garde 2 à 3 répétitions en réserve.", "4 to 6 slow reps, then rest; switch sides halfway when needed. Keep 2 to 3 reps in reserve."))); }
+  else bloc(nP, main.map(x => [x, eff]), tours, rep, rt, L(`${tours} tours · ${eff} s d’effort / ${rep} s de repos · ${rt} s de récupération entre les tours`, `${tours} rounds · ${eff} s work / ${rep} s rest · ${rt} s recovery between rounds`), (x, d) => tours + " × " + d + " s");
+  if (!series) plan.filter(q => q.bn === nP).forEach(q => { const x = dur(q.id); q.g = x.g; if (!q.presc && x.presc) q.presc = x.presc; });
   bloc(L("Prévention des blessures", "Injury prevention"), prev.map(x => [x, cote(x)]), 1, 15, 0, L("Exercices ciblés sur les zones les plus exposées dans ton sport, à faire sans douleur.", "Targeted exercises for the areas most at risk in your sport, done without pain."), aff2);
   bloc(L("Retour au calme", "Cool-down"), rac.map(x => [x, cote(x)]), 1, 5, 0, L("Étirements doux, tension légère, respiration lente.", "Gentle stretches, mild tension, slow breathing."), aff2);
   plan[plan.length - 1].r = 0;
-  const total = Math.round(plan.reduce((s, q) => s + q.d + q.r, 0) / 60), titre = (R.titre.split(" · ")[0]) + " · " + L(nFr, nEn) + (mat ? " · " + L("matériel", "equipment") : "");
-  const html = `<li class="etude prog-carte-jour" style="--accent:${R.couleur}"><div><small><b>${L(F[0], F[1])}</b></small><small>💡 ${L("Effort visé", "Target effort")} ${rpe}/10 : ${L("tu dois finir chaque série avec encore 1 à 3 répétitions en réserve.", "finish each set with 1 to 3 reps still in reserve.")}</small></div></li>` + blocs.map(blocHtml).join("");
+  const total = Math.round(plan.reduce((s, q) => s + q.d + q.r, 0) / 60), [, tFr, tEn] = NIV_RENFO.find(n => n[0] === niv), titre = (R.titre.split(" · ")[0]) + " · " + L(tFr, tEn) + (mat ? " · " + L("matériel", "equipment") : "");
+  const html = `<li class="etude prog-carte-jour" style="--accent:${R.couleur}"><div><small><b>${L(F[0], F[1])}</b></small><small>💡 ${L("Effort visé", "Target effort")} ${rpe}/10 : ${MU_RIR(N.rir)}.</small>${doux ? `<small>${icoT("repere", "#FB7185")}${L("Match ou club dur aujourd’hui ou demain : garde de la marge.", "Match or hard club session today or tomorrow: hold back.")}</small>` : ""}</div></li>` + blocs.map(blocHtml).join("");
   return { type: "seance", cat: R.grp, renfoS: 1, niv, fixe: true, couleur: R.couleur, plan, exercices: plan.map(q => q.id), listeHtml: html, rpe, total, titre, titreFr: titre, detail: R.detail,
     repos: rep, reposProp: rep0, reposId, reglerRepos: v => seanceRenfo(grp, mat, niv, v) };
 }
@@ -529,7 +546,7 @@ function listeRenfo() {
   const F = sportsFrequents(GROUPES_RENFO.flatMap(g => g[2].split(" "))), ajout = k => bouton(C, CATS[k].titre, SP[k] ? L(...SP[k].resume) : L(RENFOS[k][0], RENFOS[k][1]), CATS[k].couleur, () => vueMode(k)); tesSports(C, F, ajout);
   groupesPref(GROUPES_RENFO).forEach(([fr, en, l]) => { const r = l.split(" ").filter(k => !F.includes(k)).sort(triPref); if (!r.length) return; C.insertAdjacentHTML("beforeend", `<h2 class="sec">${L(fr, en)}</h2>`); r.forEach(ajout); });
   C.insertAdjacentHTML("beforeend", `<h2 class="sec">${L("Sans sport précis", "No specific sport")}</h2>`);
-  bouton(C, "Renfo du corps", "Haut du corps, bas du corps ou tout le corps", CATS.renfo.couleur, () => vueZones());
+  bouton(C, "Muscler mon corps", "Choisis tes muscles : des séries précises, du débutant à l’expert", CATS.renfo.couleur, () => ouvrirMuscles({}, vueSCats));
 }
 const lireNiv = () => { try { return localStorage.getItem("niveauRenfo") || "inter"; } catch (e) { return "inter"; } };
 function renduRenfo(grp) {
@@ -538,6 +555,7 @@ function renduRenfo(grp) {
     <h2 class="sec">${L("Ton niveau", "Your level")}</h2><div class="stepper niv-choix">${NIV_RENFO.map(n => `<button class="toggle" data-n="${n[0]}" aria-pressed="${n[0] === niv}">${L(n[1], n[2])}</button>`).join("")}</div>
     <p class="niv-txt">${L(...NIV_RENFO.find(n => n[0] === niv).slice(9))}</p><h2 class="sec">${L("Ton renfo", "Your strength session")}</h2>`;
   C.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { stocker("niveauRenfo", b.dataset.n); renduRenfo(grp); });
+  C.insertAdjacentHTML("beforeend", fmtHtml()); brancherFmt(C, () => renduRenfo(grp));
   [[0, "Poids du corps", "Bodyweight", "Sans matériel, partout", "No equipment, anywhere"], [1, "Avec matériel", "With equipment", "Kettlebell, haltères, barre Z, banc, poulie, élastique…", "Kettlebell, dumbbells, EZ bar, bench, cable, band…"]].forEach(([m, fr, en, dFr, dEn]) => { const s = seanceRenfo(grp, m, niv);
     bouton(C, `${L(fr, en)} · ${s.total} min`, `${L(dFr, dEn)} · ${L("4 blocs", "4 blocks")}`, R.couleur, () => { ROUTINES.renfo = seanceRenfo(grp, m, lireNiv()); CONSEILLES.renfo = ROUTINES.renfo.exercices; ouvrirRoutine("renfo"); }); });
   C.insertAdjacentHTML("beforeend", `<h2 class="sec">${L("Ton cardio", "Your cardio")}</h2>`);
