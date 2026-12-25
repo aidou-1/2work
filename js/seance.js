@@ -275,7 +275,7 @@ function ecran(nom, avant) {
   if (nom !== "pret") clearInterval(tPret);
   if (ONGLETS_APP.includes(nom)) depuisAccueil = ""; else if (ecranCourant === "menu" && nom !== "home") depuisAccueil = nom;
   const change = nom !== ecranCourant || avant, sens = sensRetour ? "retour" : "avant";
-  sensRetour = false;
+  sensRetour = false; dernierSens = sens;
   const g = ++genEcran;   // un écran demandé entre-temps l'emporte (sinon une transition en retard couperait le chrono)
   const maj = () => { if (avant) avant(); if (g === genEcran) afficherEcran(nom); };
   if (!change || mouvementReduit() || sansAnim) return maj();
@@ -285,14 +285,17 @@ function ecran(nom, avant) {
   maj();
   const el = $(nom); el.classList.remove("entre-avant", "entre-retour"); void el.offsetWidth; el.classList.add("entre-" + sens);
 }
+let dernierSens = "avant";
 const retour = fn => { sensRetour = true; fn(); };
 /* Écran ouvert directement depuis l'accueil (Quick start, séance du jour, programme…) : son bouton retour ramène à l'accueil,
    pas à son menu habituel (Outils, écran du sport, Programmes). Les écrans ouverts ensuite gardent leur retour normal.
    « home » (Entraînement) a ses propres niveaux et revient déjà à l'accueil depuis le premier. */
-const ONGLETS_APP = ["accueil", "menu", "progres", "progs", "outils", "moi", "reglages"];
+const ONGLETS_APP = ["accueil", "menu", "clubs", "progres", "progs", "outils", "moi", "reglages"];
 let depuisAccueil = "";
 const versAccueil = () => depuisAccueil && depuisAccueil === ecranCourant && (retour(() => ecran("menu")), true);
 function afficherEcran(nom) {
+  if (nom !== ecranCourant && dernierSens === "avant") scrollTo(0, 0);   // un nouvel écran s'ouvre toujours en haut, même depuis une liste déroulée
+  if (ecranCourant === "clubs" && nom !== "clubs") stop();   // en quittant les clubs, plus aucune lecture en direct (js/clubs.js)
   ecranCourant = nom;
   if (nom !== "session") clearInterval(timer);
   $("plusRepos").classList.add("hidden");   // aucun chrono ne tourne hors de la séance
@@ -301,6 +304,7 @@ function afficherEcran(nom) {
   if (typeof garderEcran === "function") garderEcran(nom === "pret" || nom === "session" || (typeof mnActif === "function" && mnActif()));
   ["accueil","menu","home","preview","session","pret","end","reglages","muscle","progres","progs","prog","recap","profil","planning","page","bienvenue","outils","outil","moi","infos","clubs"].forEach(s => $(s).classList.toggle("hidden", s !== nom));
   $("quitBtn").classList.toggle("hidden", ["menu", "accueil", "reglages", "muscle", "progres", "progs", "prog", "recap", "profil", "planning", "page", "bienvenue", "outils", "outil", "moi", "infos", "clubs"].includes(nom));
+  if (nom !== "menu" && typeof fermerRech === "function") fermerRech();
   if (nom === "menu" && typeof majTableau === "function") majTableau();
   if (nom === "menu" && typeof majSemaine === "function") majSemaine();
   if (nom === "menu" && typeof majBanniere === "function") majBanniere();
@@ -312,9 +316,9 @@ function afficherEcran(nom) {
   $("quitBtn").dataset.conf = "";
   $("quitBtn").textContent = T("✕ Menu");
   if (nom !== "outil") clearInterval(tMin);   // un minuteur libre ne tourne que sur son écran
-  const onglet = { menu: "nMenu", progres: "nProgres", progs: "nProgs", outils: "nOutils", moi: "nMoi", reglages: "reglagesBtn" }[nom];   // barre de navigation : écrans principaux seulement
+  const onglet = { menu: "nMenu", clubs: "nClubs", progres: "nProgres", progs: "nProgs", outils: "nOutils", moi: "nMoi", reglages: "reglagesBtn" }[nom];   // barre de navigation : écrans principaux seulement
   $("nav").classList.toggle("hidden", !onglet); [...$("nav").children].forEach(b => b.setAttribute("aria-current", b.id === onglet ? "page" : "false"));
-  if (nom === "menu") { majReprise(); majVitalite(); majJeu(); majQuick();  if (typeof guideAuto === "function") guideAuto(); if (typeof majCarteClubs === "function") majCarteClubs(); if (typeof majS1 === "function") majS1(); }
+  if (nom === "menu") { dessinerRech(); majReprise(); majVitalite(); majJeu(); majQuick();  if (typeof guideAuto === "function") guideAuto(); if (typeof majOngletClubs === "function") majOngletClubs(); if (typeof majS1 === "function") majS1(); }
   if (["pret", "session"].includes(nom)) try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); getSelection().removeAllRanges(); } catch (e) {}   // iPhone : rien de sélectionné ni de saisi en cours, sinon secouer le téléphone en courant propose « Annuler »
   if (!["pret", "session"].includes(nom)) { clearTimeout(tSecours); $("voixSecours").classList.add("hidden"); }   // pas d'annonce de secours hors séance
   if (musiqueReglage !== null && !["pret", "session"].includes(nom)) { avecMusique = musiqueReglage; musiqueReglage = null; majSession(); }   // choix « écran éteint / musique » : pour cette séance seulement
@@ -407,7 +411,7 @@ function lireAudio(src, boucle, decale = 0) {
    3 notes à la fin). Refaite à chaque départ, pause, reprise, passage ou retour ; à défaut (séries aux répétitions), la piste muette. */
 let guide = null, jetonGuide = 0, prepGuide = -1;
 function etapesRestantes() {   // [durée, "ex" | "rep", annonce au début, annonce 10 s avant la fin, consignes { secondes restantes: texte }]
-  const l = [], tons = e => { if (!coachActif || !e || e.duree < 25) return ""; const P = COACH[langueVoix], t = tonPhase(e); return auHasard(P[t === "fort" ? "fin" : t + "Fin"]); };
+  const l = [], tons = e => { if (!coachActif || !e || e.duree < 25) return ""; return auHasard(COACH[langueVoix][finDe(e)]); };
   if (mode === "tabata") {
     const t = { ...tab }, D = { ex: dureeGlobale, rep: repos, rec: recup };
     for (let k = 0; k < 600; k++) {
@@ -420,16 +424,16 @@ function etapesRestantes() {   // [durée, "ex" | "rep", annonce au début, anno
     const ok = i => liste[i] && Number.isFinite(liste[i].duree) && liste[i].duree > 0;   // séries aux répétitions : la piste s'arrête là
     const rp = i => ["seance", "salle"].includes(mode) ? (liste[i].r ?? repos) : 0, ex = i => annonce(liste[i], liste[i - 1]), re = i => texteRepos(liste[i + 1], liste[i], rp(i));
     // consignes de l'exercice i, la première sautée si elle a déjà suivi l'annonce du repos (comme en direct)
-    const cs = i => conseilsActifs ? planDe(liste[i], i > 0 && rp(i - 1) > 0 && !!consigneRepos(liste[i], rp(i - 1))) : {}, etape = i => [liste[i].duree, "ex", ex(i), tons(liste[i]), cs(i)];
-    l.push(enRepos ? [reste, "rep", reste >= rp(index) - 1 ? re(index) : ""] : [reste, "ex", reste >= liste[index].duree - 1 ? ex(index) : "", tons(liste[index]), conseilsActifs ? planConseils : {}]);
+    const cs = i => planDe(liste[i], i > 0 && rp(i - 1) > 0 && !!consigneRepos(liste[i], rp(i - 1))), cr = i => guidageActif ? guideRepos(liste[i + 1], liste[i], rp(i), i) : {}, etape = i => [liste[i].duree, "ex", ex(i), tons(liste[i]), cs(i)];
+    l.push(enRepos ? [reste, "rep", reste >= rp(index) - 1 ? re(index) : "", "", planReposV] : [reste, "ex", reste >= liste[index].duree - 1 ? ex(index) : "", tons(liste[index]), planConseils]);
     let i = enRepos ? index + 1 : index;
     if (enRepos) { if (!ok(i)) return l; l.push(etape(i)); }
-    for (; i < liste.length - 1; i++) { const r = rp(i); if (r > 0) l.push([r, "rep", re(i)]); if (!ok(i + 1)) break; l.push(etape(i + 1)); }
+    for (; i < liste.length - 1; i++) { const r = rp(i); if (r > 0) l.push([r, "rep", re(i), "", cr(i)]); if (!ok(i + 1)) break; l.push(etape(i + 1)); }
   }
   return l.filter(([d]) => d > 0);
 }
 let textesGuide = new Set();   // annonces enregistrées dans la piste en cours : la page ne les redit pas (les autres restent dites en direct)
-const dansGuide = t => textesGuide.has(t) || textesGuide.has("#fin") && ["fin", "calmeFin", "douxFin"].some(k => COACH[langueVoix][k].includes(t));   // « 10 secondes » : la piste a tiré la sienne au hasard
+const dansGuide = t => textesGuide.has(t) || textesGuide.has("#fin") && ["fin", "mu", "calmeFin", "douxFin"].some(k => COACH[langueVoix][k].includes(t));   // « 10 secondes » : la piste a tiré la sienne au hasard
 async function pisteGuide(j) {   // j : jeton de la préparation ; une préparation dépassée s'arrête aussitôt
   const et = etapesRestantes(); if (!et.length || (!volSons && !voixActive)) return null;
   const SR = 10000, tot = Math.min(3600, et.reduce((s, [d]) => s + d, 0) + 3), n = Math.round(SR * tot), dits = [], voix = [], textes = new Set();   // 20 Ko par seconde
@@ -619,7 +623,7 @@ function bouton(parent, titre, detail, couleur, fn, emoji) {
   b.onclick = fn;
   parent.appendChild(b); return b;
 }
-bouton($("choicesP"), "Sports", "16 sports : ta semaine, les séances, la technique, le renfo et les tests de chacun", "#7B5EA7", () => vueSCats(), "🏅");
+bouton($("choicesP"), "Sports", "17 sports : ta semaine, les séances, la technique, le renfo et les tests de chacun", "#7B5EA7", () => vueSCats(), "🏅");
 bouton($("choicesP"), "Salle de musculation", "Par objectif : force, prise de muscle, excentrique, isométrie…", "#334E68", () => vueSalle(), "🏋️");
 Object.keys(ROUTINES).filter(k => ROUTINES[k].blessure).forEach(k => bouton($("choicesB"), ROUTINES[k].titre, ROUTINES[k].detail + " · " + T("{n} exercices", { n: ROUTINES[k].exercices.length }), ROUTINES[k].couleur, () => ouvrirRoutine(k)));
 bouton($("choicesP"), "Tabata", "7 séances prêtes (cardio, jambes, abdos…) ou minuteur libre", "#D9480F", () => vueTabata(), "⏱️");
@@ -658,7 +662,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-var]
 /* Exercice remplacé pour la prochaine fois (« _rem » : { exercice d'origine: remplaçant } dans « ajustSeances ») : même séance, même bloc,
    même durée et même consigne ; proposé en fin de séance (avis) et dans Modifier. Candidats : les autres choix prévus pour ce créneau,
    la variante plus simple ou plus dure, puis les exercices qui travaillent la même zone avec le matériel du jour. */
-const planRemplace = (plan, rem) => rem ? plan.map(q => EXERCICES[rem[q.id]] ? { ...q, id: rem[q.id], _o: q.id } : q) : plan;
+const planRemplace = (plan, rem) => rem ? plan.map(q => EXERCICES[rem[q.id]] ? { ...q, id: rem[q.id], _o: q.id, ...(q.lab && { lab: q.lab.replace(EXERCICES[q.id].nom, EXERCICES[rem[q.id]].nom) }) } : q) : plan;
 const remOrig = (id, rem = {}) => Object.keys(rem).find(k => rem[k] === id) || id;
 // rôle d'un exercice dans ce sport : phase d'échauffement (0 mobilité, 1 activation, 2 geste), étirement, ou travail (renfo, gestes).
 // Un remplaçant garde le même rôle (pas d'étirement à la place d'une montée de genoux) et partage des muscles ; classement : autres choix
@@ -749,20 +753,23 @@ const FIXE_NIV = /calme|cool|étire|stretch|respir|breath|souffle|apn|mise en ro
 const blocFixe = (q, k = cleBloc(q.bn)) => q.tr === 0 || FIXE_NIV.test(k) || ECHAUF.test(k);
 // pas de difficulté : salle (charges), reprise après blessure (progression encadrée), Tabata (protocole 20 s / 10 s),
 // échauffement, récupération et respiration (leur dosage est fixe)
-const nivPossible = () => !!(routine && routine.plan) && !routine.gym && !routine.reprise && !routine.blessure && !routine.tbt && !["salle", "echauffement", "calme", "souffle"].includes(mode);
+const nivPossible = () => !!(routine && routine.plan) && !routine.gym && !routine.mus && !routine.reprise && !routine.blessure && !routine.tbt && !["salle", "echauffement", "calme", "souffle"].includes(mode);
 function planNiveau(plan, niv) {
   if (!niv) return plan;
   const s = Math.sign(niv), B = {};
   return plan.map(q => {
     const k = cleBloc(q.bn);
-    if (q.series || q.d >= 90 || blocFixe(q, k)) return q;
+    if (q.series && !q.g || q.d >= 90 && !q.g || blocFixe(q, k)) return q;
     // une variante déjà présente dans le bloc ferait deux fois le même exercice : l'effort s'allonge (ou raccourcit) à la place
     const b = B[k] = B[k] || { pris: new Set(plan.filter(x => cleBloc(x.bn) === k).map(x => x.id)), m: {} };
     if (s > 0 && (intenseQ(q) || routine && routine.allege)) return q;
     if (!b.m[q.id]) { let id = q.id, n = 0; for (let j = 0; j < Math.abs(niv); j++) { const v = routine && routine.tempsSeul ? null : varianteEx(id, s); v && !b.pris.has(v) ? (b.pris.add(v), id = v) : n++; } b.m[q.id] = { id, n }; }
     const { id } = b.m[q.id]; let d = q.d;
     for (let j = 0; j < b.m[q.id].n; j++) d > 15 && (d = Math.max(15, d + 10 * s));
-    return id === q.id && d === q.d ? q : { ...q, id, d, presc: id === q.id ? q.presc : "" };
+    if (id === q.id && d === q.d) return q;
+    // série de renfo : la consigne (répétitions, façon de faire) suit la nouvelle durée ou le nouvel exercice
+    const uni = !!(changements(id) || {}).double && !DEUX_PASSAGES.includes(id), pr = q.g && MU_SENS[id] ? muSerie(id, q.g.f || "n", { ...MU_NIV.inter, w: uni ? d / 2 : d, rir: q.g.rir ?? 2 }, q.g.m).presc : id === q.id ? q.presc : "";
+    return { ...q, id, d, presc: pr, ...(id !== q.id && q.lab && { lab: q.lab.replace(EXERCICES[q.id].nom, EXERCICES[id].nom) }) };
   });
 }
 // repos réglé par bloc (« _r » : { bloc: écart en secondes }) : repos entre exercices et entre tours du bloc, jamais négatif ; les enchaînements sans repos restent sans repos
@@ -876,6 +883,7 @@ function adapterPlan(v) {
   // on repart du réglage d'avant, en gardant les choix de « Quelque chose à changer ? » (exercice remplacé, séance raccourcie)
   const c = JSON.parse(JSON.stringify(prAvant)), { _rem: r, _r: rp, _re, _rt } = ajustDe(), long = document.querySelector('[data-av="long"][aria-pressed="true"]');
   Object.assign(c, { ...(r && { _rem: r }), ...(rp && { _r: rp }), ...(_re && { _re }), ...(_rt && { _rt }) }); stockerAjust(c); $("prRes").innerHTML = "";
+  if (routine.mus) { const t = muPalierSeance(v === 1 ? 1 : v === 3 ? -1 : 0); if (t) { $("prRes").innerHTML = `<p class="sh-ok">✓ ${t}</p>`; return; } }
   if (long && v !== 1) { const m = document.querySelector('[data-prv="-1"]'); m && m.click(); }
   if (v === 2) return;
   const b = s => document.querySelector(s), ordre = v === 3 ? ['[data-prv="-1"]', '[data-prn="-1"]'] : ['[data-prn="1"]', '[data-prv="1"]'];
@@ -934,7 +942,7 @@ function ouvrirApercu(cle) {
   const tb = mode === "tabata", so = mode === "souffle", sa = mode === "salle";
   // en salle, chaque exercice est joué en plusieurs séries (repos entre chaque)
   const choixAj = routine.plan ? ajustDe() : {};
-  liste = (routine.plan ? planAjuste(routine.plan, choixAj).map(q => ({ ...EXERCICES[q.id], id: q.id, duree: q.d, r: q.r, bn: q.bn, t: q.t, tt: q.tt, ft: q.ft, lab: q.lab, presc: q.presc, serie: q.serie, series: q.series })) : ids.filter(id => !sansAuj.has(id)).flatMap(id => Array.from({ length: sa ? cycles : 1 }, (_, k) => ({ ...EXERCICES[id], id, duree: dureeGlobale, ...(sa && { serie: k + 1, series: cycles }) }))))
+  liste = (routine.plan ? planAjuste(routine.plan, choixAj).map(q => ({ ...EXERCICES[q.id], id: q.id, duree: q.d, r: q.r, bn: q.bn, t: q.t, tt: q.tt, ft: q.ft, lab: q.lab, presc: q.presc, serie: q.serie, series: q.series, g: q.g && (q._o ? { ...q.g, k: "" } : q.g) })) : ids.filter(id => !sansAuj.has(id)).flatMap(id => Array.from({ length: sa ? cycles : 1 }, (_, k) => ({ ...EXERCICES[id], id, duree: dureeGlobale, ...(sa && { serie: k + 1, series: cycles }) }))))
     .flatMap(e => { const a = PASSAGES[e.id] && " · " + L(...PASSAGES[e.id]); return a ? [{ ...e, r: 0 }, { ...e, autreCote: 1, nom: e.nom + a, lab: e.lab && e.lab + a }] : [e]; });
   $("dureeVal").textContent = dureeGlobale + (so ? " min" : " s");
   const rr = routine.reglerRepos, rProp = rr ? routine.reposProp : !routine.fixe && (sa || mode === "seance") ? reposPropose(mode, cle) : null;
@@ -966,7 +974,7 @@ function ouvrirApercu(cle) {
     ? cycles * (reps * dureeGlobale + (reps - 1) * repos) + (cycles - 1) * recup
     : liste.reduce((s, e) => s + e.duree, 0) + (routine.plan ? liste.reduce((s, e) => s + e.r, 0) : mode === "seance" || sa ? repos * Math.max(0, liste.length - 1) : 0);
   totalPrevu = total; dejaFait = 0; debutSeance = 0;
-  $("pTitle").textContent = mode !== "echauffement" || routine.fav || routine.club ? routine.titre : T("Échauffement {t}", { t: LANGUE === "en" ? routine.titre : routine.titre.toLowerCase() });
+  $("pTitle").textContent = mode !== "echauffement" || routine.fav || routine.club || routine.mob ? routine.titre : T("Échauffement {t}", { t: LANGUE === "en" ? routine.titre : routine.titre.toLowerCase() });
   const nb = (n, un, plus, v) => T(n > 1 ? plus : un, { n, ...v });
   const min = String(Math.round(total / 60 * 10) / 10).replace(".", LANGUE === "en" ? "." : ",");
   $("pInfo").textContent = (tb ? nb(cycles, "{n} cycle", "{n} cycles") : so ? nb(routine.blocs.length, "{n} exercice", "{n} exercices") : sa ? T(cycles > 1 ? "{n} exercices × {s} séries" : "{n} exercices × {s} série", { n: ids.length, s: cycles }) : T("{n} exercices", { n: liste.length })) + " · " + T("environ {m} min", { m: min });
@@ -989,7 +997,7 @@ function ouvrirApercu(cle) {
   $("start").disabled = !tb && !so && (ids.length === 0 || !liste.length);
   if (!tb && !so) majAjout();
   // séance de salle : charges conseillées aujourd'hui, d'après le carnet (même règle qu'en fin de séance)
-  const cc = typeof exosCharges === "function" && (routine.gym || routine.salle) ? exosCharges().map(id => [id, chargeConseillee(id)]).filter(x => x[1]) : [];
+  const cc = typeof exosCharges === "function" && (routine.gym || routine.salle || routine.mus || routine.renfoS) ? exosCharges().map(id => [id, chargeConseillee(id)]).filter(x => x[1]) : [];
   if (cc.length) $("pList").insertAdjacentHTML("afterbegin", `<li class="etude"><div><small><b>🏋️ ${L("Charges conseillées aujourd’hui", "Advised weights today")}</b><br>${cc.map(([id, C]) => `${EXERCICES[id].nom} : ${kgTxt(C.kg)} kg${C.monte ? " 📈" : ""}`).join(" · ")}</small></div></li>`);
   // douleur notée ce matin : exercices qui sollicitent la zone, à retirer pour aujourd'hui seulement (la séance enregistrée ne change pas)
   // séance à blocs (plan, programme, Tabata) : les exercices sont signalés, pas retirés, pour ne pas casser ses blocs
@@ -1014,7 +1022,7 @@ function demarrer() {
 
 /* Vidéos d'exercices : fichiers videos/<id>.mp4 déposés à côté de index.html.
    Pour en ajouter une, il suffit d'ajouter son identifiant à VIDEOS. Si le fichier manque, le dessin s'affiche. */
-const VIDEOS = ["esBrasTendus", "esChute", "esDrapeau", "esExtenseurs", "esJete", "esLolotte", "esMousqueton", "esPieds", "esRepos", "esSuspension", "esTalon", "naBattCote", "naBrasseGlisse", "naBulles", "naCoulee", "naCulbute", "naDosUnBras", "naOndulation", "naPapillonUnBras", "naPoings", "naRattrapage", "naRepere", "naRespi", "plBallon", "plBascule", "plCercle", "plCiseaux", "plCorkscrew", "plDoubleLeg", "plOpenLeg", "plRollingBall", "plSaw", "plSeal", "plShoulderBridge", "plSideKick", "plSingleLeg", "plSpineStretch", "plSwan", "sfBottom", "sfCanard", "sfChute", "sfCutback", "sfEquilibre", "sfMousse", "sfPopUp", "sfRameEau", "sfRameSec", "sfTakeOff", "sfTortue", "skAlternatif", "skBaton", "skCarving", "skChasseNeige", "skConversion", "skDerapage", "skDescenteBox", "skGodille", "skPatineur", "skPoudreuse", "skSautsSlalom", "skUnSki", "cyDanseuse", "cyDescente", "cyRelance", "cyUneJambe", "cyVelocite", "cyVirage", "hbDefense", "hbDribble", "hbFeinte", "hbGbBasse", "hbGbParade", "hbGbPosition", "hbPasseDeux", "hbPasseMur", "hbTir", "pdBinome", "pdLob", "pdVibora", "pdVitre", "pdVolee", "vbAttaque", "vbDefense", "vbDeux", "vbManchette", "vbPasse", "vbService", "bk1c1", "bkCross", "bkDefense", "bkDribble", "bkLancer", "bkLayup", "bkPasseDeux", "bkPasseMur", "bkRebond", "bkSautUni", "bkTir", "tnCoupDroit", "tnMur", "tnRetour", "tnRevers", "tnService", "tnVolee", "ftAppuis", "ftConduite", "ftControle", "ftCrochet", "ftDuel", "ftFrappe", "ftJonglage", "ftMurPasse", "ftPasseDeux", "ftTete", "gdDetente", "gdPlongeon", "gdPosition", "gdPrise", "gdReflexes", "gdRelance", "rnBras", "rnDescente", "rnLignes", "rnMarcheCote", "bxAigle", "bxAli", "bxBloc", "bxBoxJump", "bxBoxSquat", "bxClam", "bxCombo", "bxContre", "bxCorps", "bxCrochetAr", "bxCrochetAv", "bxDepth", "bxDirect", "bxEntree", "bxFenteDev", "bxFenteGenou", "bxFenteLat", "bxFentePdc", "bxGarde", "bxGlisses", "bxIsoCoup", "bxIsoMur", "bxJab", "bxKbSouleve", "bxLancerCoup", "bxLancerGenoux", "bxLandmine", "bxMoulin", "bxPallof", "bxPivot", "bxPompeYoga", "bxRelevesAlt", "bxRetrait", "bxRoule", "bxSautHalt", "bxShadowElast", "bxSlamRot", "bxSquatDev", "bxTirageRot", "bxTrapBar", "bxTrx", "bxUpperAr", "bxUpperAv", "burpeeSprawl", "genouxMur", "chasseGarde", "rafaleSac", "traineau", "inchworm", "squatBarre", "poulieTirage", "pecDeck", "rowPoulie", "shoulderMachine", "legExt", "wgs", "openbook", "thread", "wipers", "catcow", "cossack", "shadow", "dogpedal", "scorpion", "hip9090", "rdl", "fente", "pont", "askip", "armcircles", "armcross", "scap", "twist", "tspin", "slips", "bird", "cobra", "footwork", "heelkick", "kneeup", "lateral", "legfwd", "legside", "lungetwist", "sumo", "ankles", "calfraise", "cascade", "enfant", "hydrant", "paddle", "popup", "skater", "skisquat", "surfsquat", "battements", "crawlSec", "frappeVide", "lancer", "pasChasse", "pedalage", "rotEpaule", "sautContre", "sautTir", "skihop", "chaise", "climbers", "coupDroit", "fentesalt", "mollet1", "planche", "planchelat", "pontuni", "squat", "suspension", "burpees", "deadbug", "hollow", "pike", "planchetouch", "pompes", "pompesserrees", "russian", "squatsaute", "superman", "dbCurl", "dbLateral", "dbLunge", "dbPress", "dbRDL", "dbRow", "dbShoulder", "goblet", "kbPress", "kbSwing", "bulgare", "dips", "ezBench", "ezCurl", "ezRow", "ezSkull", "hipThrust", "poulieCrunch", "poulieTriceps", "stepUp", "bandChest", "bandPullApart", "bandRow", "bandWalk", "chinups", "discRussian", "discWood", "poulieBucheron", "roue", "tractions", "abducteurs", "benchBarre", "facePull", "legCurl", "molletsMachine", "presseCuisses", "pullover", "relevesJambes", "souleveTerre", "chestPress", "crossover", "curlMarteau", "extNuque", "grandissement", "inclineHalteres", "militaire", "nuqueFlex", "oiseau", "shrugs", "brasCroise", "dosMains", "flexionAssise", "genouxPoitrine", "lateralDebout", "murPecs", "nuqueLat", "poignets", "torsionAllongee", "triceps", "enfantStat", "fenteBasse", "fenteLatTenue", "figure4", "ischioCouche", "molletMur", "papillon", "quadDebout", "soleaire", "straddle", "alfredson", "cercleJambe", "chien", "copenhague", "equilibre", "extender", "hundred", "nuqueIso", "poignetExc", "rollUp", "bandRotExt", "jumpingJack", "pompesMur", "assisDebout", "donkeyKick", "crunchInverse", "ours", "rdlBarre", "hackSquat", "kickbackPoulie", "adducteursMachine", "curlPupitre", "relaxation", "splitStep", "fenteEtoile", "rotElastique", "bandejaVide", "receptionSaut", "pasDefensifs", "sprintNavette", "nordique", "lancerMedecine", "sautsRebond", "fouleesBond", "jambesTendues", "squatUni", "tractionBloquee", "doigtsElastique", "streamline", "nageElastique", "squatFreine", "fenteSautee", "rotationSurf", "equilibreSurf", "teaser", "swimmingPil", "ciseaux", "bfGarde", "bfChasse", "bfFouette", "bfRevers", "bfPiedBas", "bfArme", "bfCombo", "bfDefJambe", "kxTeep", "kxLow", "kxMiddle", "kxHigh", "kxGenou", "kxCheck", "ftAcceleration", "atDepart", "bkAcceleration", "hbAcceleration", "vbAcceleration", "atBondsAlternes", "atHaieVide", "atImpulsion", "atLancerMBArriere", "atLancerMBAvant", "atMarcheHaies", "atRotationLancer", "atSautLongueurSE", "atTripleSE", "copenhagueLong", "bkEquilibre", "hbEquilibre", "vbEquilibre", "rnEquilibre", "ftFreinage", "bkFreinage", "hbFreinage", "vbFreinage", "ftAdducteurs", "ftBulgareChaise", "ftDemiTour", "ftEquilibreBallon", "ftIschios", "ftSautUni", "ftSprintLance", "hbContact", "rdlUni", "plRespi", "sfApnee", "rnFenteSol", "rnMolletsFlechis", "rqCoiffe", "rqFreinage", "rqLancer", "rqPoignet", "rqRotation", "rnPetitsSauts", "hopStick", "stepDown", "tibialis", "trBatons", "trDescenteLongue", "trMonteeTest"];
+const VIDEOS = ["esBrasTendus", "esChute", "esDrapeau", "esExtenseurs", "esJete", "esLolotte", "esMousqueton", "esPieds", "esRepos", "esSuspension", "esTalon", "naBattCote", "naBrasseGlisse", "naBulles", "naCoulee", "naCulbute", "naDosUnBras", "naOndulation", "naPapillonUnBras", "naPoings", "naRattrapage", "naRepere", "naRespi", "plBallon", "plBascule", "plCercle", "plCiseaux", "plCorkscrew", "plDoubleLeg", "plOpenLeg", "plRollingBall", "plSaw", "plSeal", "plShoulderBridge", "plSideKick", "plSingleLeg", "plSpineStretch", "plSwan", "sfBottom", "sfCanard", "sfChute", "sfCutback", "sfEquilibre", "sfMousse", "sfPopUp", "sfRameEau", "sfRameSec", "sfTakeOff", "sfTortue", "skAlternatif", "skBaton", "skCarving", "skChasseNeige", "skConversion", "skDerapage", "skDescenteBox", "skGodille", "skPatineur", "skPoudreuse", "skSautsSlalom", "skUnSki", "cyDanseuse", "cyDescente", "cyRelance", "cyUneJambe", "cyVelocite", "cyVirage", "hbDefense", "hbDribble", "hbFeinte", "hbGbBasse", "hbGbParade", "hbGbPosition", "hbPasseDeux", "hbPasseMur", "hbTir", "pdBinome", "pdLob", "pdVibora", "pdVitre", "pdVolee", "vbAttaque", "vbDefense", "vbDeux", "vbManchette", "vbPasse", "vbService", "bk1c1", "bkCross", "bkDefense", "bkDribble", "bkLancer", "bkLayup", "bkPasseDeux", "bkPasseMur", "bkRebond", "bkSautUni", "bkTir", "tnCoupDroit", "tnMur", "tnRetour", "tnRevers", "tnService", "tnVolee", "ftAppuis", "ftConduite", "ftControle", "ftCrochet", "ftDuel", "ftFrappe", "ftJonglage", "ftMurPasse", "ftPasseDeux", "ftTete", "gdDetente", "gdPlongeon", "gdPosition", "gdPrise", "gdReflexes", "gdRelance", "rnBras", "rnDescente", "rnLignes", "rnMarcheCote", "bxAigle", "bxAli", "bxBloc", "bxBoxJump", "bxBoxSquat", "bxClam", "bxCombo", "bxContre", "bxCorps", "bxCrochetAr", "bxCrochetAv", "bxDepth", "bxDirect", "bxEntree", "bxFenteDev", "bxFenteGenou", "bxFenteLat", "bxFentePdc", "bxGarde", "bxGlisses", "bxIsoCoup", "bxIsoMur", "bxJab", "bxKbSouleve", "bxLancerCoup", "bxLancerGenoux", "bxLandmine", "bxMoulin", "bxPallof", "bxPivot", "bxPompeYoga", "bxRelevesAlt", "bxRetrait", "bxRoule", "bxSautHalt", "bxShadowElast", "bxSlamRot", "bxSquatDev", "bxTirageRot", "bxTrapBar", "bxTrx", "bxUpperAr", "bxUpperAv", "burpeeSprawl", "genouxMur", "chasseGarde", "rafaleSac", "traineau", "inchworm", "squatBarre", "poulieTirage", "pecDeck", "rowPoulie", "shoulderMachine", "legExt", "wgs", "openbook", "thread", "wipers", "catcow", "cossack", "shadow", "dogpedal", "scorpion", "hip9090", "rdl", "fente", "pont", "askip", "armcircles", "armcross", "scap", "twist", "tspin", "slips", "bird", "cobra", "footwork", "heelkick", "kneeup", "lateral", "legfwd", "legside", "lungetwist", "sumo", "ankles", "calfraise", "cascade", "enfant", "hydrant", "paddle", "popup", "skater", "skisquat", "surfsquat", "battements", "crawlSec", "frappeVide", "lancer", "pasChasse", "pedalage", "rotEpaule", "sautContre", "sautTir", "skihop", "chaise", "climbers", "coupDroit", "fentesalt", "mollet1", "planche", "planchelat", "pontuni", "squat", "suspension", "burpees", "deadbug", "hollow", "pike", "planchetouch", "pompes", "pompesserrees", "russian", "squatsaute", "superman", "dbCurl", "dbLateral", "dbLunge", "dbPress", "dbRDL", "dbRow", "dbShoulder", "goblet", "kbPress", "kbSwing", "bulgare", "dips", "ezBench", "ezCurl", "ezRow", "ezSkull", "hipThrust", "poulieCrunch", "poulieTriceps", "stepUp", "bandChest", "bandPullApart", "bandRow", "bandWalk", "chinups", "discRussian", "discWood", "poulieBucheron", "roue", "tractions", "abducteurs", "benchBarre", "facePull", "legCurl", "molletsMachine", "presseCuisses", "pullover", "relevesJambes", "souleveTerre", "chestPress", "crossover", "curlMarteau", "extNuque", "grandissement", "inclineHalteres", "militaire", "nuqueFlex", "oiseau", "shrugs", "brasCroise", "dosMains", "flexionAssise", "genouxPoitrine", "lateralDebout", "murPecs", "nuqueLat", "poignets", "torsionAllongee", "triceps", "enfantStat", "fenteBasse", "fenteLatTenue", "figure4", "ischioCouche", "molletMur", "papillon", "quadDebout", "soleaire", "straddle", "alfredson", "cercleJambe", "chien", "copenhague", "equilibre", "extender", "hundred", "nuqueIso", "poignetExc", "rollUp", "bandRotExt", "jumpingJack", "pompesMur", "assisDebout", "donkeyKick", "crunchInverse", "ours", "rdlBarre", "hackSquat", "kickbackPoulie", "adducteursMachine", "curlPupitre", "relaxation", "splitStep", "fenteEtoile", "rotElastique", "bandejaVide", "receptionSaut", "pasDefensifs", "sprintNavette", "nordique", "lancerMedecine", "sautsRebond", "fouleesBond", "jambesTendues", "squatUni", "tractionBloquee", "doigtsElastique", "streamline", "nageElastique", "squatFreine", "fenteSautee", "rotationSurf", "equilibreSurf", "teaser", "swimmingPil", "ciseaux", "bfGarde", "bfChasse", "bfFouette", "bfRevers", "bfPiedBas", "bfArme", "bfCombo", "bfDefJambe", "kxTeep", "kxLow", "kxMiddle", "kxHigh", "kxGenou", "kxCheck", "ftAcceleration", "atDepart", "bkAcceleration", "hbAcceleration", "vbAcceleration", "atBondsAlternes", "atHaieVide", "atImpulsion", "atLancerMBArriere", "atLancerMBAvant", "atMarcheHaies", "atRotationLancer", "atSautLongueurSE", "atTripleSE", "copenhagueLong", "bkEquilibre", "hbEquilibre", "vbEquilibre", "rnEquilibre", "ftFreinage", "bkFreinage", "hbFreinage", "vbFreinage", "ftAdducteurs", "ftBulgareChaise", "ftDemiTour", "ftEquilibreBallon", "ftIschios", "ftSautUni", "ftSprintLance", "hbContact", "rdlUni", "plRespi", "sfApnee", "rnFenteSol", "rnMolletsFlechis", "rqCoiffe", "rqFreinage", "rqLancer", "rqPoignet", "rqRotation", "rnPetitsSauts", "hopStick", "stepDown", "tibialis", "trBatons", "trDescenteLongue", "trMonteeTest", "bxCorde", "echBassin", "echCentre", "echDos", "echFessiers", "echGenoux", "echMains", "echPresse", "echathle", "echbas", "echbasket", "echcomplet", "echcourse", "echcyclisme", "echescalade", "echfoot", "echhandball", "echhaut", "echnatation", "echpadel", "echpilates", "echski", "echsurf", "echtennis", "echtrail", "echvolley", "echyoga", "eqAdducteurs", "eqAides", "eqCourse", "eqNuque", "eqPas", "eqPosAssise", "eqSuspension", "eqTalonBas", "eqTrotSimule", "etBiceps", "etDemiSplit", "etDorsal", "etElevateur", "etExtPoignets", "etFessierChaise", "etGrenouille", "etHappyBaby", "etIschioDebout", "etJambesMur", "etLezard", "etOrteils", "etPigeon", "etSofa", "etSphinx", "etSquatProfond", "etTfl", "etTibial", "etTorsionAssise", "muPompesIncl", "muPompesDecl", "muTable", "muCurlServ", "muTriMur", "muHipUni", "muHanches", "muYTW", "muIschioGliss"];
 /* Vignette des listes : image fixe tirée de la vidéo (vignettes/<id>.webp, chargée seulement à l'approche de l'écran), sinon le petit dessin */
 const vignette = id => EXERCICES[id].video
   ? `<img class="mini" src="vignettes/${id}.webp" alt="" loading="lazy" decoding="async" width="72" height="49" onerror="this.outerHTML=mini('${id}')">`
@@ -1022,18 +1030,20 @@ const vignette = id => EXERCICES[id].video
 VIDEOS.forEach(id => { if (EXERCICES[id]) EXERCICES[id].video = `videos/${id}.mp4`; });
 /* Mouvement répété (la vidéo tourne en boucle) ou posture tenue (la vidéo s'arrête sur la position à tenir : instant repéré
    image par image dans chaque vidéo). L'isométrie de la nuque enchaîne 4 positions : posture, mais vidéo en boucle. */
-const ARRET = {"chaise": 2.65, "planche": 2.5, "planchelat": 3.35, "hollow": 4.6, "ours": 3.95, "suspension": 3.0, "equilibre": 3.1, "skisquat": 3.0, "grandissement": 2.95, "nuqueFlex": 3.75, "nuqueLat": 2.75, "brasCroise": 0.9, "triceps": 3.4, "dosMains": 3.75, "poignets": 2.5, "murPecs": 2.15, "genouxPoitrine": 0.9, "torsionAllongee": 3.5, "lateralDebout": 2.55, "flexionAssise": 2.75, "figure4": 4.2, "papillon": 3.1, "quadDebout": 2.0, "ischioCouche": 3.45, "molletMur": 2.55, "soleaire": 3.4, "straddle": 3.4, "fenteLatTenue": 2.4, "fenteBasse": 3.1, "enfantStat": 4.05, "chien": 2.6, "relaxation": 3.35};
+const ARRET = {"chaise": 2.65, "planche": 2.5, "planchelat": 3.35, "hollow": 4.6, "ours": 3.95, "suspension": 3.0, "equilibre": 3.1, "skisquat": 3.0, "grandissement": 2.95, "nuqueFlex": 3.75, "nuqueLat": 2.75, "brasCroise": 0.9, "triceps": 3.4, "dosMains": 3.75, "poignets": 2.5, "murPecs": 2.15, "genouxPoitrine": 0.9, "torsionAllongee": 3.5, "lateralDebout": 2.55, "flexionAssise": 2.75, "figure4": 4.2, "papillon": 3.1, "quadDebout": 2.0, "ischioCouche": 3.45, "molletMur": 2.55, "soleaire": 3.4, "straddle": 3.4, "fenteLatTenue": 2.4, "fenteBasse": 3.1, "enfantStat": 4.05, "chien": 2.6, "relaxation": 3.35, "etSofa": 1.7, "etPigeon": 2.45, "etGrenouille": 1.7, "etDemiSplit": 1.7, "etIschioDebout": 1.7, "etLezard": 1.7, "etTfl": 1.7, "etDorsal": 1.7, "etSphinx": 1.7, "etTibial": 1.7, "etOrteils": 1.7, "etExtPoignets": 1.7, "etElevateur": 1.7, "etBiceps": 1.7, "etSquatProfond": 1.7, "etTorsionAssise": 1.7, "etHappyBaby": 1.7, "etJambesMur": 1.7, "etFessierChaise": 1.7};
 const posture = id => id in ARRET || id === "nuqueIso";
+// consigne de la série (répétitions, façon de faire, effort) juste sous le nom : lisible sans faire défiler l'écran
+const serieBloc = e => { const [a, ...r] = String(e && e.presc || "").split(" · "); $("serieBloc").innerHTML = a ? `<b>${a}</b>${r.length ? `<span>${r.join(" · ").replace(/^./, c => c.toUpperCase())}</span>` : ""}` : ""; };
 function typeEx(e) {
-  const b = $("typeEx"); if (!e) return b.textContent = "";
+  const b = $("typeEx"); serieBloc(e); if (!e || e.presc && !posture(e.id) && e.allure === undefined) return b.textContent = "";
   b.className = "type-ex " + (posture(e.id) ? "tenue" : "mvt");
   b.textContent = e.allure !== undefined ? L(...[["🟢 Allure facile · respire", "🟢 Easy pace · breathe"], ["🟠 Allure dure · reste régulier", "🟠 Hard pace · stay even"], ["🔴 À fond · donne tout", "🔴 All out · give everything"]][e.allure]) : posture(e.id) ? L("⏸ Posture · tiens la position de fin de la vidéo", "⏸ Hold · keep the end position of the video") : L("🔁 Mouvement · répète le geste de la vidéo", "🔁 Movement · repeat the motion in the video");
 }
 /* Texte de l'exercice : trois étapes courtes (placement, mouvement, point d'attention) tirées des consignes, dans la langue de l'appli ;
-   à défaut, la description d'origine. La prescription de la séance (séries, charge) reste en tête. */
+   à défaut, la description d'origine. La prescription de la séance (séries, charge) est au-dessus, sous le nom (serieBloc). */
 function etapesEx(e) {
   const c = typeof CONSIGNES !== "undefined" && CONSIGNES[e.id] ? CONSIGNES[e.id][LANGUE === "en" ? 1 : 0].split("|") : [], T3 = L("Position|Mouvement|Attention", "Set-up|Movement|Watch out").split("|");
-  return (e.presc ? `<b class="presc">${e.presc}</b>` : "") + (c.length === 3 ? c.map((t, i) => `<span class="pas"><i>${T3[i]}</i>${t}</span>`).join("") : e.description);
+  return (c.length === 3 ? c.map((t, i) => `<span class="pas"><i>${T3[i]}</i>${t}</span>`).join("") : e.description);
 }
 /* Repère de mouvement : petite pastille animée dans le coin de la vidéo (haut-bas, côté à côté, rotation ou saut), déduite du texte
    de l'exercice. Rien pour les postures tenues : la vidéo s'y arrête déjà sur la position. */
@@ -1067,7 +1077,7 @@ function afficher() {
   // première fois qu'on fait cet exercice : le nom puis l'explication complète, d'une seule traite et sans pause (une 2e phrase couperait le nom) ;
   // les consignes déjà dites ne reviennent pas pendant l'exercice ; pas en écran éteint (la piste est déjà enregistrée)
   const vus = lireJSON("exVus", {}), premiere = !vus[e.id] && !e.autreCote && !(e.serie > 1) && !(e.t > 1) && e.duree >= 10 && !guideJoue() && voixActive && consignes(e.id).length === 3;
-  if (premiere) { stocker("exVus", JSON.stringify({ ...vus, [e.id]: 1 })); planConseils = {}; bulleMs(L("Première fois : écoute l’explication, la séance continue.", "First time: listen to the explanation, the workout keeps going.")); }
+  if (premiere) { stocker("exVus", JSON.stringify({ ...vus, [e.id]: 1 })); planConseils = guidageActif ? planDe(e, true, 3 + Math.round(consignes(e.id).join(" ").length / 14)) : {}; bulleMs(L("Première fois : écoute l’explication, la séance continue.", "First time: listen to the explanation, the workout keeps going.")); }
   parler(annonce(e, liste[index - 1]) + (premiere ? ". " + consignes(e.id).join(" ") : ""));
   $("desc").innerHTML = etapesEx(e) + (consignes(e.id).length === 3 ? `<button class="lien explique" id="explique">🔊 ${L("Explique-moi", "Explain it to me")}</button>` : "");
   $("zones").textContent = e.muscles;
@@ -1109,7 +1119,7 @@ function tic() {
   reste--;
   if (reste <= 3 && reste > 0) sons.alerte(); else if (reste > 3 && (!enRepos || routine.tbt)) sons.tic();
   if (reste <= 0) return suivant(true);
-  if (enRepos) { $("time").textContent = reste; return; }
+  if (enRepos) { $("time").textContent = reste; direRepos(reste); return; }
   const jc = instantsCh(liste[index]).indexOf(reste);
   if (jc >= 0) changerCote(liste[index], jc);
   else if (!direConseil(reste)) coach(liste[index], reste);
@@ -1118,6 +1128,7 @@ function tic() {
 
 function suivant(auto) {
   if (!auto) setTimeout(majGuide);
+  if (!enRepos && liste[index] && (auto || reste <= liste[index].duree * .4)) liste[index].fait = 1;   // série faite (ou presque) : elle compte dans les séries par muscle, une série passée ne compte pas
   if (enRepos) { enRepos = false; index++; if (auto) sons.change(); return afficher(); }
   if (index >= liste.length - 1) return terminer();
   if (auto && (mode === "seance" || mode === "salle") && (liste[index].r ?? repos) > 0) return afficherRepos();
@@ -1282,19 +1293,27 @@ function suivantSouf() {
 
 function precedentSouf() { if (souf.i > 0) souf.i--; afficherSouf(); }
 
+// pendant le repos : ce qui vient ensuite, en haut et sous l'image
+function texteApres(e) {
+  $("count").textContent = e.lab ? L("Repos · ensuite : ", "Rest · next: ") + e.lab : e.bn && e.bn !== liste[index].bn ? L("Repos · ensuite : ", "Rest · next: ") + e.bn
+    : e.series ? T("Repos · prochaine : série {a} sur {b}", { a: e.serie, b: e.series }) : T("Repos · prochain : exercice {a} sur {b}", { a: index + 2, b: liste.length });
+  $("desc").textContent = T(e.series ? "Prochaine série : " : "Prochain exercice : ") + e.nom + ". " + e.description;
+}
 /* Phase de repos entre deux exercices (séances) : on voit déjà le prochain exercice */
 function afficherRepos() {
   fondu(); bandeauCote(""); typeEx(liste[index + 1]);
   enRepos = true;
   const e = liste[index + 1], fin = liste[index].ft;
   reste = liste[index].r ?? repos;
-  $("count").textContent = e.series ? T("Repos · prochaine : série {a} sur {b}", { a: e.serie, b: e.series }) : T("Repos · prochain : exercice {a} sur {b}", { a: index + 2, b: liste.length });
-  $("name").textContent = fin ? L("Récupération", "Recovery") : T("Repos");
-  if (e.lab) $("count").textContent = L("Repos · ensuite : ", "Rest · next: ") + e.lab;
-  else if (e.bn && e.bn !== liste[index].bn) $("count").textContent = L("Repos · ensuite : ", "Rest · next: ") + e.bn;
+  $("name").textContent = fin ? L("Récupération", "Recovery") : T("Repos"); texteApres(e);
   $("time").style.color = "var(--chrono-repos, var(--muted))";   // sur la pastille sombre, le gris du thème clair serait illisible
   $("time").textContent = reste;
-  $("desc").textContent = T(e.series ? "Prochaine série : " : "Prochain exercice : ") + e.nom + ". " + e.description;
+  // série de renfo finie : « trop facile / trop dur » adapte la suite ; l'écran du repos se met à jour
+  if (avisSerie(liste[index])) { $("serieBloc").innerHTML = muAvisHtml();
+    $("serieBloc").querySelectorAll("[data-ma]").forEach(b => b.onclick = () => { $("serieBloc").querySelectorAll("[data-ma]").forEach(x => { x.setAttribute("aria-pressed", x === b); x.disabled = true; });
+      const t = muAdapter(+b.dataset.ma), n = liste[index + 1]; $("maRes").textContent = t; if (!+b.dataset.ma) return;
+      // l'écran et la voix passent tout de suite au nouvel exercice
+      media(n); $("zones").textContent = n.muscles; texteApres(n); if (guidageActif) { const P = guideRepos(n, liste[index], liste[index].r ?? repos); planReposV = Object.fromEntries(Object.entries(P).filter(([r]) => +r < reste - 4)); } if (!voixEnregistree()) parler(t, 0, 1); majGuide(); }); }
   $("zones").textContent = e.muscles;
   media(e);
   [...$("bars").children].forEach((el, i) => {
@@ -1305,6 +1324,7 @@ function afficherRepos() {
   timer = horloge(tic);
   $("pause").textContent = T(enPause ? "Reprendre" : "Pause");
   bip(440, 350, 0.2, "sine"); vibrer(220); $("conseil").textContent = "";
+  planReposV = guidageActif ? guideRepos(e, liste[index], reste) : {};
   parler(texteRepos(e, liste[index], reste)); if (consigneRepos(e, reste)) conseilDejaDit = index + 1;
   $("plusRepos").classList.remove("hidden");
 }
@@ -1315,7 +1335,7 @@ function terminer() {
   const R0 = routine || {};
   sons.change();
   const [titre, sous] = {
-    echauffement: R0.ramp ? [L("Échauffement terminé", "Warm-up complete"), L("Tu es prêt ! Lance ton sport dans les 10 minutes pour garder tout l’effet.", "You are ready! Start your sport within 10 minutes to keep the full effect.")] : ["Échauffement terminé", "Tu es prêt pour ta séance."],
+    echauffement: R0.mob ? [L("Mobilité terminée", "Mobility complete"), L("Ton corps est réveillé : profites-en dans l’heure qui suit.", "Your body is awake: make the most of it within the hour.")] : R0.ramp ? [L("Échauffement terminé", "Warm-up complete"), L("Tu es prêt ! Lance ton sport dans les 10 minutes pour garder tout l’effet.", "You are ready! Start your sport within 10 minutes to keep the full effect.")] : ["Échauffement terminé", "Tu es prêt pour ta séance."],
     renfo: [L("Renfo terminé", "Strength session complete"), L("Muscles et tendons plus solides : hydrate-toi et laisse 48 h avant de retravailler les mêmes muscles.", "Stronger muscles and tendons: drink some water and allow 48 hours before working the same muscles again.")],
     tbt: [L("Tabata terminé", "Tabata complete"), L("Ton cœur a travaillé au maximum ! Récupère bien : pas de Tabata demain.", "Your heart worked at its max! Recover well: no Tabata tomorrow.")],
     calme: ["Étirements terminés", "Tes muscles te remercient. Pense à t’hydrater."],

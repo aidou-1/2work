@@ -24,13 +24,14 @@ ECHS.equitation=[[],[],[],[],["À pied, loin du cheval.","On foot, away from the
 // échauffement du cavalier à pied, avant de monter (règle commune : mobilité des pieds à la tête → activation → gestes du cavalier, du lent au vif)
 definirEch("equitation", [
   ["eqTalonBas legside echBassin twist armcircles echMains eqNuque", "echCentre eqAdducteurs echFessiers calfraise", "eqPosAssise eqAides eqTrotSimule eqSuspension", ""],
-  ["ankles legfwd echBassin twist rotEpaule eqNuque", "echFessiers equilibre eqAdducteurs echDos", "eqAides eqPosAssise eqSuspension eqTrotSimule", ""]], { eqAdducteurs: 2, eqPosAssise: 2, eqAides: 2, eqTrotSimule: 3, eqSuspension: 3 });
+  ["ankles legfwd echBassin twist rotEpaule eqNuque", "echFessiers equilibre eqAdducteurs echDos", "eqAides eqPosAssise eqSuspension eqTrotSimule", ""],
+  ["eqTalonBas echGenoux legfwd echBassin armcross echMains", "rdl equilibre echCentre echDos", "eqPosAssise eqAides skisquat eqTrotSimule", ""]], { eqAdducteurs: 2, eqPosAssise: 2, eqAides: 2, eqTrotSimule: 3, eqSuspension: 3 });
 ECH_SANS_PC.push("equitation");
 ROUTINES.equitation={type:"ech",...CATS.equitation,titreFr:"Équitation",cat:"equitation",exercices:ECHS_VAR.equitation[0].flat()};
 CONSEILLES.equitation=ROUTINES.equitation.exercices;
 parCat.equitation=bouton($("choicesC"),CATS.equitation.titre,CATS.equitation.detail,EQ_C,()=>vueEch("equitation"));
 parCat.equitation.dataset.k="equitation";
-RECUPS.push(["equitation","Après la monte","After riding","Nuque, hanches, adducteurs, dos","Neck, hips, inner thighs, back",EQ_C,["echBassin","armcircles"],["nuqueLat","fenteBasse","papillon","enfantStat"],60,["Respire sans forcer.","Breathe gently."]]);
+RECUPS.push(["equitation","Après la monte","After riding","Nuque, hanches, adducteurs, dos","Neck, hips, inner thighs, back",EQ_C,["echBassin","armcircles"],["fenteBasse","etGrenouille","nuqueLat","etPigeon","fenteLatTenue","etDorsal","papillon","enfantStat"],0,["Respire sans forcer.","Breathe gently."]]);
 RENFOS.equitation=["Posture et appuis","Posture and footwork","À pied","Off horse",["bird","pont","deadbug"],"equitation"];
 for(const suffixe of ["","Mat"]) {
   const k="renfoEquitation"+suffixe;

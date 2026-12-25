@@ -56,7 +56,7 @@ function majJeu() {
   const Z = $("jeuCarte"); if (!Z) return; const N = niveauXp(), d = new Date(), j = d.getDay(), E = document.querySelector("#menu .entete");
   const lb = j === 1 ? decaler(lundiDe(), -7) : j === 0 && d.getHours() >= 17 ? lundiDe() : "", aBilan = lb && lire("bilanVu") !== lb && statsSemaine(lb).n;
   if (!$("nivBadge")) { E.insertAdjacentHTML("beforeend", `<button class="niv-badge" id="nivBadge"></button>`); $("nivBadge").onclick = () => typeof ouvrirArene === "function" ? ouvrirArene("accueil") : ouvrirNiveau(); }
-  $("nivBadge").setAttribute("aria-label", L("Niveau", "Level") + " " + N.n + " · " + N.nom); $("nivBadge").style.setProperty("--p", N.pct + "%"); $("nivBadge").innerHTML = `<b>${N.n}</b><small>${L("Niv.", "Lvl")}</small>` + (typeof miniRang === "function" ? miniRang() : "");
+  $("nivBadge").setAttribute("aria-label", L("Niveau", "Level") + " " + N.n + " · " + N.nom); $("nivBadge").style.setProperty("--p", N.pct + "%"); $("nivBadge").innerHTML = typeof miniRang === "function" ? `${miniRang()}<small>${L("Niv.", "Lvl")} ${N.n}</small>` : `<b>${N.n}</b><small>${L("Niv.", "Lvl")}</small>`;
   Z.innerHTML = (aBilan ? `<button class="jeu-bilan" id="jeuBilan">📊 ${L("Ton bilan de la semaine est prêt", "Your weekly summary is ready")} ›</button>` : "") + (typeof banniereSaison === "function" ? banniereSaison() : "");
   // nouvelle île ou montée de rang pas encore vue : après la visite des nouveautés, qui démarre plus tôt
   if (typeof verifierSaison === "function") setTimeout(verifierSaison, 2400);
@@ -293,7 +293,7 @@ function composerProgPerso(obj, n, int, mat = "sans") {
     [O[1], n + " séances par semaine", "Progression sur 4 semaines"], [O[2], n + " workouts a week", "4-week progression"], sem, PERSO_INT[int]];
 }
 function ouvrirProgPerso() {
-  const R = { o: "forme", n: 4, i: Math.max(0, NIV_RENFO.findIndex(x => x[0] === lireNiv())), m: monMatos().length ? "mien" : "sans" }, a = progAvance("perso"), existe = PROGRAMMES[0][0] === "perso";
+  const R = { o: "forme", n: 4, i: Math.min(2, Math.max(0, NIV_RENFO.findIndex(x => x[0] === lireNiv()))), m: monMatos().length ? "mien" : "sans" }, a = progAvance("perso"), existe = PROGRAMMES[0][0] === "perso";
   outil(L("Mon programme sur mesure", "My custom programme"), L("Quatre choix, et l’appli assemble 4 semaines de séances, avec la bonne alternance d’efforts et de récupération.", "Four choices, and the app builds 4 weeks of workouts, with the right balance of effort and recovery."),
     `<div class="carnet"><span class="champ-titre">${L("Ton objectif", "Your goal")}</span>${chips("po", PERSO_OBJ.map(o => o.slice(0, 3)), R.o)}<span class="champ-titre">${L("Séances par semaine", "Workouts a week")}</span>${chips("pn", [3, 4, 5, 6].map(v => [v, v, v]), R.n)}
       <span class="champ-titre">${L("Intensité", "Intensity")}</span>${chips("pi", [[0, "Douce", "Gentle"], [1, "Modérée", "Moderate"], [2, "Intense", "Intense"]], R.i)}

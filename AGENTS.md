@@ -34,7 +34,7 @@ Fichier unique et partagé : `CLAUDE.md` et `GEMINI.md` l'importent. Toute règl
 - **Textes** :
   - en français, avec la version anglaise via `L("fr", "en")` ;
   - les textes fixes d'`index.html` se traduisent dans `UI_EN` (`js/donnees.js`) ;
-  - une nouveauté visible s'explique dans `js/guide.js` (MAJ, GUIDE, INFOS).
+  - une nouveauté visible s'explique dans `js/guide.js` (NOUVEAUTES : 6 lignes courtes au plus, GUIDE, INFOS).
 - **Code** :
   - compact, sans répétition ;
   - réutiliser les fonctions existantes : `seanceBlocs`, `blocHtml`, `ouvrirFeuilleInfo`, `stocker`, `lire`… ;
@@ -63,6 +63,8 @@ Fichier unique et partagé : `CLAUDE.md` et `GEMINI.md` l'importent. Toute règl
   - prévention des blessures typiques du sport ;
   - progressions sûres ;
   - sources publiques reconnues (fédérations, études), citées dans la pull request.
+- **Renfo muscle par muscle** (`js/muscles.js`) : tout passe par la table `MU` (paliers sans matériel, exercices avec matériel) et `composerMuscles` ; pas de liste d'exercices écrite ailleurs. La difficulté vient d'une variante plus dure, jamais d'une série plus longue. Test : `outils/test-muscles.py`.
+- **Voix pendant la séance** (`js/guidage.js`) : une nouvelle phrase s'ajoute dans `GV` (FR et EN), puis s'enregistre avec `outils/voix` ; le même texte sert en direct et écran éteint.
 - **Nouvel exercice** : il n'a pas encore de vidéo. Le signaler dans la pull request.
 - **Enchaînement d'une séance** (vérifié par `python3 outils/audit-contenu.py <sport> --strict`) :
   - **Échauffement** : mobilité des pieds à la tête → activation → geste spécifique → mise en action uniquement avant un match ou une séance intense hors Express. Intensité non décroissante, debout sauf Pilates, natation à sec et escalade.
