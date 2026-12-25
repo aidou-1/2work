@@ -7,13 +7,13 @@ class Muet(http.server.SimpleHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Muet, directory=str(ROOT)))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 PREP = '''lang => { localStorage.clear(); stocker('langue', lang); stocker('bienvenue','1'); stocker('bienvenue2','1'); sessionStorage.setItem('guideInstall','1');
-  stocker('guideVu', JSON.stringify(GUIDE.map(g => g[0]))); stocker('aventureIntro2','1');
+  stocker('guideVu', JSON.stringify([...GUIDE.map(g => g[0]), VERSION_NOUV])); stocker('aventureIntro2','1');
   const S = infoSaison(etatJeu().cur.k), j = numJ(jourCle()) - numJ(S.debut || S.l || jourCle());
   stocker('historique', JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ j: decaler(jourCle(), -i), t: 'Séance ' + i, m: 'seance', s: 1800, n: 8, c: ['boxe','foot'][i % 2], ef: 6 }))));
   const E = etatJeu(); stocker('saisonVue', String(E.cur.k)); stocker('rangVu', E.cur.k + ':' + E.cur.idx); }'''
 # écrans : [nom, ouverture] ; chaque bouton visible doit changer quelque chose (page, réglage, fenêtre)
 ECRANS = [('accueil', "ecran('menu')"), ('progres', "ouvrirProgres()"), ('moi', "ouvrirMoi()"), ('stats', "ouvrirMesStats(0)"),
-  *[('aventure ' + v, f"ouvrirArene('{v}')") for v in 'accueil ile butin boss missions ligue vitrine maitrise fete'.split()], ('echauffements', "$('mEch').click()"), ('equitation', "ouvrirSport('equitation')")]
+  *[('aventure ' + v, f"ouvrirArene('{v}')") for v in 'accueil ile plus boss missions ligue vitrine fete'.split()], ('echauffements', "$('mEch').click()"), ('calme', 'vueCalme()'), ('étirements', "vueEtir()"), ('equitation', "ouvrirSport('equitation')")]
 # signature de ce que voit l'utilisateur : texte, réglages, états des boutons, fenêtres (les animations de fond ne comptent pas)
 MORTS = '''async i => { const vis = [...document.querySelectorAll('button,[role=button]')].filter(b => !b.disabled && b.offsetParent && getComputedStyle(b).visibility !== 'hidden' && !b.closest('[inert]'));
   const b = vis[i]; if (!b) return null; let natif = 0; const garde = (o, k) => { const f = o[k]; o[k] = function (...a) { natif = 1; return k === 'click' ? undefined : f.apply(this, a); }; return () => o[k] = f; };
@@ -31,16 +31,16 @@ with sync_playwright() as p:
     for lang in ['fr', 'en']:
         pg = ouvrir(b, lang); n, s0 = pg.evaluate('[aOuvrir(etatJeu().cur).length + coffresCombat(etatJeu().cur).length, solde()]'); assert n > 1, n
         ban = pg.locator('.ar-banniere:not(.fete)'); assert str(n) in ban.inner_text(); ban.tap(); pg.wait_for_timeout(400)
-        assert pg.evaluate('arVue') == 'butin' and str(n) in pg.locator('#arVue h3').first.inner_text()
+        assert pg.evaluate('arVue') == 'accueil' and str(n) in pg.locator('#arTout').inner_text()
         assert pg.evaluate("(r=>r.top>=0&&r.bottom<=innerHeight)($('arTout').getBoundingClientRect())"), 'bouton Ouvrir hors écran'
         pg.screenshot(path=f'/tmp/ench-1-butin-{lang}.png'); etapes = pg.evaluate('aOuvrir(etatJeu().cur).length')
         pg.locator('#arTout').tap(); pg.wait_for_timeout(2600); pg.screenshot(path=f'/tmp/ench-2-ouvert-{lang}.png'); pg.locator('#rgOk').tap(); pg.wait_for_timeout(900)
-        assert pg.evaluate('arVue') == 'butin' and pg.evaluate('aOuvrir(etatJeu().cur).length') == 0
+        assert pg.evaluate('arVue') == 'accueil' and pg.evaluate('aOuvrir(etatJeu().cur).length') == 0
         for k in range(n - etapes):
-            pg.locator('[data-coffre]').first.tap(); pg.wait_for_timeout(1700); pg.locator('#rgOk').tap(); pg.wait_for_timeout(900)
-        assert pg.evaluate('arVue') == 'butin' and not pg.locator('[data-coffre],#arTout').count()
+            pg.locator('#arTout').tap(); pg.wait_for_timeout(1700); pg.locator('#rgOk').tap(); pg.wait_for_timeout(900)
+        assert pg.evaluate('arVue') == 'accueil' and not pg.locator('#arTout').count()
         pg.screenshot(path=f'/tmp/ench-3-vide-{lang}.png'); s1 = pg.evaluate('solde()'); assert s1 >= s0
-        pg.locator('#arBoutique').tap(); pg.wait_for_timeout(500); pg.screenshot(path=f'/tmp/ench-4-boutique-{lang}.png'); assert pg.evaluate('ecranCourant') != 'menu'
+        pg.evaluate('ouvrirMoi()'); pg.wait_for_timeout(500); pg.screenshot(path=f'/tmp/ench-4-boutique-{lang}.png'); assert pg.evaluate('ecranCourant') != 'menu'
         pg.evaluate("ecran('menu')"); pg.wait_for_timeout(300); assert not pg.locator('.ar-banniere:not(.fete)').count()
         # les récompenses déjà ouvertes le restent après un rechargement
         pg.reload(); pg.wait_for_timeout(500); assert pg.evaluate('aOuvrir(etatJeu().cur).length') == 0 and pg.evaluate('solde()') == s1

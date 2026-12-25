@@ -45,12 +45,6 @@ function villageSvg() {
     <g transform="translate(180 176)"><path d="M0-96l-26 34h11l-20 30h13l-24 32h92l-24-32h13l-20-30h11z" fill="#166534" stroke="#14532D" stroke-width="2"/><rect x="-6" y="0" width="12" height="10" fill="#7C4A1E"/>
       ${[[-12, -54, "#DC2626"], [10, -46, "#38BDF8"], [-18, -22, "#FACC15"], [16, -14, "#A855F7"], [0, -70, "#F43F5E"], [-30, 0, "#FACC15"], [28, -2, "#DC2626"]].map(([x, y, c], k) => `<circle cx="${x}" cy="${y}" r="4" fill="${c}" class="ar-boule" style="--k:${k}"/>`).join("")}<path d="M0-106l4 8 9 1-7 6 2 9-8-4-8 4 2-9-7-6 9-1z" fill="#FACC15" class="ar-etoile"/></g></svg>`;
 }
-function carteFete() {
-  assurerFete(); const A = aOuvrirFete(); if (!feteVisible() && !A.length) return "";
-  const F = infoFete(), an = F.ouvert ? F.an : (A[0] || [F.an])[0], n = joursFete(an), a = A.length, fin = !F.ouvert && a;
-  return `<button class="ar-bloc ar-fete-carte" data-arene="fete">${villageSvg()}<span><small>${F.ouvert ? L(`Événement · encore ${F.reste} jour${F.reste > 1 ? "s" : ""}`, `Event · ${F.reste} day${F.reste > 1 ? "s" : ""} left`) : fin ? L("Terminé : ouvre tes dernières cases", "Over: open your last boxes") : L(`Ouvre dans ${F.dans} jour${F.dans > 1 ? "s" : ""}`, `Opens in ${F.dans} day${F.dans > 1 ? "s" : ""}`)}</small><b>${L("Village d’hiver", "Winter village")}</b>
-    <em>${F.ouvert || a ? L(`${n}/${NB_CASES} cases${a ? ` · ${a} à ouvrir` : ""}`, `${n}/${NB_CASES} boxes${a ? ` · ${a} to open` : ""}`) : L("Du 20 décembre au 3 janvier : un calendrier de 12 cases à ouvrir.", "From 20 December to 3 January: a 12-box calendar to open.")}</em></span>›</button>`;
-}
 // cases gagnées et pas encore ouvertes, toutes éditions confondues (la plus ancienne d'abord)
 const aOuvrirFete = () => { const F = infoFete(), l = []; for (let an = FETE0; an <= F.an; an++) { const vu = lireCases(an); for (let i = 1; i <= joursFete(an); i++) if (!vu.includes(i)) l.push([an, i]); } return l; };
 function vueFete() {
@@ -64,8 +58,7 @@ function vueFete() {
       <div class="ar-fete-txt"><small>${F.ouvert ? L(`Encore ${F.reste} jour${F.reste > 1 ? "s" : ""}`, `${F.reste} day${F.reste > 1 ? "s" : ""} left`) : fini ? L("Terminé : ouvre tes dernières cases", "Over: open your last boxes") : L(`Ouvre le 20 décembre, dans ${F.dans} jour${F.dans > 1 ? "s" : ""}`, `Opens on 20 December, in ${F.dans} day${F.dans > 1 ? "s" : ""}`)}</small><h3>${L("Village d’hiver", "Winter village")} ${an}</h3>
       <p>${L("Du 20 décembre au 3 janvier, chaque jour où tu bouges ouvre une case. Une séance courte suffit, même un retour au calme : profite des fêtes, garde le rythme.", "From 20 December to 3 January, every day you move opens a box. A short session is enough, even a cool-down: enjoy the holidays, keep the rhythm.")}</p></div></div>
     <div class="ar-bloc${cf ? " ar-cases-img" : ""}"${cf ? ` style="--case-f:url(${cf});--case-o:url(${co || cf})"` : ""}><h3>${L("Calendrier", "Calendar")} · ${n}/${NB_CASES}</h3><div class="ar-avent">${Array.from({ length: NB_CASES }, (_, i) => caseH(i + 1)).join("")}</div>
-      <p class="ar-aide">${L("À gagner : bonnet, pull, aura de neige, mur à guirlandes, baskets, sol enneigé, sapin pour le home gym, le titre « Esprit des fêtes », des ◆ et 3 coffres.", "To win: hat, sweater, snow aura, fairy-light wall, trainers, snowy floor, a tree for the home gym, the “Holiday spirit” title, ◆ and 3 chests.")}</p></div>
-    <button class="toggle contour ar-large" data-arv="ile">${L("Retour à l’île", "Back to the isle")}</button>`;
+      <p class="ar-aide">${L("À gagner : bonnet, pull, aura de neige, mur à guirlandes, baskets, sol enneigé, sapin pour le home gym, le titre « Esprit des fêtes », des ◆ et 3 coffres.", "To win: hat, sweater, snow aura, fairy-light wall, trainers, snowy floor, a tree for the home gym, the “Holiday spirit” title, ◆ and 3 chests.")}</p></div>`;
 }
 function ouvrirCase(an, i) {
   const r = caseFete(an, i), P = lireJSON("feteVu", {}); P[an] = [...new Set([...(P[an] || []), i])]; stocker("feteVu", JSON.stringify(P));
@@ -126,7 +119,7 @@ function feuilleMaitrise(c) {
 
 /* --- Badges et fin de séance --- */
 TROPHEES.push(["maitre10", "Spécialiste", "Specialist", "Atteins le niveau 10 de maîtrise dans un sport", "Reach mastery level 10 in a sport", 2, "10", S => maitrises(S.h).some(m => m.niv >= 10)],
-  ["polyv", "Touche-à-tout", "All-rounder", "Atteins le niveau 3 de maîtrise dans 4 sports", "Reach mastery level 3 in 4 sports", 1, "4", S => maitrises(S.h).filter(m => m.niv >= 3).length >= 4],
+  ["polyv", "Polyvalent", "Versatile", "Atteins le niveau 3 de maîtrise dans 4 sports", "Reach mastery level 3 in 4 sports", 1, "4", S => maitrises(S.h).filter(m => m.niv >= 3).length >= 4],
   ["fete12", "Esprit des fêtes", "Holiday spirit", "Ouvre les 12 cases du Village d’hiver", "Open all 12 boxes of the Winter village", 2, "12", S => { for (let an = FETE0; an <= infoFete().an; an++) if (joursFete(an, S.h) >= NB_CASES) return true; return false; }]);
 Object.assign(AVANCE, { maitre10: S => Math.max(0, ...maitrises(S.h).map(m => m.niv)) / 10, polyv: S => maitrises(S.h).filter(m => m.niv >= 3).length / 4, fete12: S => joursFete(infoFete().an, S.h) / NB_CASES });
 function blocAventure(av, h) {

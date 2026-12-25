@@ -110,9 +110,9 @@ function piecesPortees(a) {
   // expression du visage selon la vitalité (« plein d'énergie » = l'image d'origine)
   const x = a._e && a._e !== "forme" && IM3.calques[`x_${g}_${a._e}`] ? `x_${g}_${a._e}` : null;
   // ordre : vêtements et accessoires du corps, tête (fille), visage, coiffure, puis accessoires de tête par-dessus les cheveux
-  const bras = p ? [haut, ...corps].filter(Boolean).map(id => id + "_b") : [];   // bras levés redessinés devant la coiffure
-  return [calque3d(a.chaus), calque3d(a.bas), haut, ...corps, f && tf, x, h, ...bras,
-    ...acc.filter(id => TETE3D.test(id)).map(id => f ? alias3d(id).map(i => "f_" + i).find(i => IM3.calques[i]) : calque3d(id))].filter(id => id && IM3.calques[id]);
+  const devant = p ? [haut, ...corps].filter(Boolean).map(id => ">" + id) : [];   // en pose, bras et haut repassent devant les cheveux (« > » : posé dessus, sans rien effacer)
+  return [calque3d(a.chaus), calque3d(a.bas), haut, ...corps, f && tf, x, h, ...devant,
+    ...acc.filter(id => TETE3D.test(id)).map(id => f ? alias3d(id).map(i => "f_" + i).find(i => IM3.calques[i]) : calque3d(id))].filter(id => id && IM3.calques[id.replace(">", "")]);
 }
 // réglages qui changent les couleurs : teinte de peau (des calques peints à la teinte de référence), cheveux, yeux
 // couleur des cheveux : 1 (châtain) est celle des images ; 0 (noir) est une vraie couleur
@@ -142,14 +142,17 @@ function retouche(src, fl, o, peau) {
 function oublie3d(garde) { const l = Object.keys(P3D); for (const k of l.slice(0, Math.max(0, l.length - 24))) if (k !== garde && !document.querySelector(`image[data-p3="${k}"]`)) { URL.revokeObjectURL(P3D[k]); delete P3B[P3D[k]]; delete P3D[k]; } }
 // tenue assemblée une seule fois (même si l'écran se redessine pendant le chargement), gardée en fichier en mémoire (blob) plutôt qu'en texte
 function persoPret(a) {
-  const P = piecesPortees(a), cle = cle3d(a), o = reglages3d(a), fb = IM3.perso.f;
+  const P = piecesPortees(a), Q = P.map(id => IM3.calques[id.replace(">", "")]), cle = cle3d(a), o = reglages3d(a), fb = IM3.perso.f;
   if (P3D[cle]) return Promise.resolve(P3D[cle]); if (!P.length && !o.ch && !o.ye) return Promise.resolve(o.base);
-  return P3P[cle] || (P3P[cle] = Promise.all([chargeImg(o.base), fb ? chargeImg(fb) : null, ...P.flatMap(id => [chargeImg(IM3.calques[id].m), chargeImg(IM3.calques[id].p)])]).then(([base, fbi, ...l]) => new Promise(ok => {
+  return P3P[cle] || (P3P[cle] = Promise.all([chargeImg(o.base), fb ? chargeImg(fb) : null, ...Q.flatMap(k => [chargeImg(k.m), chargeImg(k.p)])]).then(([base, fbi, ...l]) => new Promise(ok => {
     const c = document.createElement("canvas"); c.width = IM3.perso.w; c.height = IM3.perso.h; const x = c.getContext("2d");
     x.drawImage(fbi && (o.ch || o.ye) ? retouche(base, fbi, o, false) : base, 0, 0);
     // un calque est recoloré seulement si un réglage le touche (peau d'un calque peint à la teinte de référence, cheveux, yeux) ; la tête de la fille est déjà à la bonne teinte
-    P.forEach((id, k) => { const [rx, ry] = IM3.calques[id].r, peau = !id.startsWith("_fille"), re = (peau && o.A) || o.ch || o.ye;
-      x.globalCompositeOperation = "destination-out"; x.drawImage(l[2 * k], rx, ry); x.globalCompositeOperation = "lighter"; x.drawImage(re ? retouche(l[2 * k + 1], l[2 * k], o, peau) : l[2 * k + 1], rx, ry); });
+    const coupe = P.some(id => id.startsWith("h_fille"));
+    P.forEach((id, k) => { const [rx, ry] = Q[k].r, sur = id[0] === ">", peau = !id.startsWith("_fille"), re = (peau && o.A) || o.ch || o.ye;
+      // fille avec une autre coiffure : sous le menton, sa coiffure de base n'est pas dessinée (la nouvelle y est complète)
+      x.save(); if (coupe && !peau) { x.beginPath(); x.rect(0, 0, c.width, IM3.cou); x.clip(); }
+      if (!sur) { x.globalCompositeOperation = "destination-out"; x.drawImage(l[2 * k], rx, ry); x.globalCompositeOperation = "lighter"; } x.drawImage(re ? retouche(l[2 * k + 1], l[2 * k], o, peau) : l[2 * k + 1], rx, ry); x.restore(); });
     c.toBlob(b => { P3D[cle] = URL.createObjectURL(b); P3B[P3D[cle]] = b; delete P3P[cle]; oublie3d(cle); document.querySelectorAll(`image[data-p3="${cle}"]`).forEach(i => i.setAttribute("href", P3D[cle])); ok(P3D[cle]); }, "image/webp", .92);
   })).catch(() => { delete P3P[cle]; return o.base; }));
 }
@@ -158,7 +161,7 @@ function persoImg3d(a) { const cle = cle3d(a), o = reglages3d(a); if (P3D[cle]) 
 // hors ligne juste après une mise à jour : les images de base (personnage, tenue portée, badges, emblèmes, pièce de départ) sont mises en cache tôt
 // (rien d'avance si l'économiseur de données est activé)
 setTimeout(() => { if (!IM3.perso || !navigator.onLine || navigator.connection?.saveData) return; const a = lireAvatar(), I = IM3.images;
-  [reglages3d(a).base, IM3.perso.f, ...piecesPortees(a).flatMap(id => [IM3.calques[id].p, IM3.calques[id].m]), ...Object.keys(I).filter(k => /^(badges|emblemes_ligue|auras|titres)\//.test(k) || /^(murs\/m0|sols\/s0)$/.test(k)).map(k => I[k])].forEach(u => fetch(u).catch(() => {})); }, 6000);
+  [reglages3d(a).base, IM3.perso.f, ...piecesPortees(a).map(id => IM3.calques[id.replace(">", "")]).flatMap(k => [k.p, k.m]), ...Object.keys(I).filter(k => /^(badges|emblemes_ligue|auras|titres)\//.test(k) || /^(murs\/m0|sols\/s0)$/.test(k)).map(k => I[k])].forEach(u => fetch(u).catch(() => {})); }, 6000);
 // les images régénérées changent de ?v= : les anciennes versions sortent du cache « 2work-moi » (sinon il grossirait à chaque mise à jour)
 setTimeout(async () => { try { if (!IM3.perso || !self.caches) return; const c = await caches.open("2work-moi"), o = IM3.perso;
   const vues = new Set([o.base, o.f, ...(o.bases || []), ...Object.values(IM3.images), ...Object.values(IM3.calques).flatMap(k => [k.p, k.m])].filter(Boolean).map(u => new URL(u, location.href).href));
@@ -292,16 +295,15 @@ function ouvrirMoi() {
       <div class="moi-nom"><strong>${p.nom ? propre(p.nom) + " · " : ""}${N.nom}</strong>${T && T[0] !== "n0" ? `<span class="moi-titre${imageMoi("titres", "plaque-titre") ? " plaque" : ""}" style="--c:${T[5]};--plaque:url(${imageMoi("titres", "plaque-titre")})">${L(T[2], T[3])}</span>` : ""}<span class="moi-xp" aria-hidden="true"><i style="width:${q}%"></i></span><small>${N.dans} / ${N.pour} XP · ${L("niveau", "level")} ${N.n + 1} ${L("dans", "in")} ${N.pour - N.dans} XP</small></div>
       <p class="moi-solde">${L("à dépenser", "to spend")}<b>${imageMoi("fonds", "gemme") ? `<img class="gemme" src="${imageMoi("fonds", "gemme")}" alt="◆">` : "◆"} ${pts}</b></p></div>
     <button class="primary ar-large" data-stats="0">📊 ${L("Mes statistiques","My statistics")}</button>
-    ${typeof etatJeu === "function" ? (c => `<button class="moi-ligue" data-arene="accueil" style="--c1:${c.I.M[5]}">${embleme(c.idx, "rg-xs")}<span><b>${nomRang(c.idx, c.pr)}</b><small>${L("Saison", "Season")} ${c.k} · ${c.I.nom} · ${L("étape", "step")} ${Math.min(NB_ETAPES, c.etape)}/30</small></span>›</button>`)(etatJeu().cur) : ""}
+    ${typeof etatJeu === "function" ? (c => `<button class="moi-ligue" data-arene="plus" style="--c1:${LIGUES[ligueDe(c.idx)][3]};--ban:url(${imageMoi("ligues", "banniere-" + LIGUES[ligueDe(c.idx)][0])})">${embleme(c.idx)}<span><small>${L("Ta ligue", "Your league")}</small><b>${nomRang(c.idx, c.pr)}</b><small>${SEUILS_PR[c.idx + 1] ? enSeances(SEUILS_PR[c.idx + 1] - c.pr) + L(" avant ", " to ") + nomRang(c.idx + 1) : L("Sommet atteint", "Peak reached")}</small></span>›</button>`)(etatJeu().cur) : ""}
     ${moiVue === "decor" && B.obj.length ? `<p class="sh-aide moi-glisse">✋ ${L("Fais glisser les objets pour les placer où tu veux.", "Drag the items to place them wherever you like.")} <button class="lien" data-raz="1">${L("Tout remettre en place", "Reset positions")}</button></p>` : ""}</div>
     <div class="moi-onglets" role="group" aria-label="${L("Rayons", "Sections")}" style="--i:${vues.findIndex(v => v[0] === moiVue)}"><span class="goutte" aria-hidden="true"></span>${vues.map(([k, f, e]) => `<button data-vue="${k}" aria-pressed="${moiVue === k}">${L(f, e)}</button>`).join("")}</div>
     ${moiVue === "apparence" ? `<div class="carnet avatar-choix">${choix("ag", [["Garçon", "Boy"], ["Fille", "Girl"]], a.g === "f" ? 1 : 0)}<span class="champ-titre">${L("Peau", "Skin")}</span><div class="pastilles-choix">${rond("ap", PEAUX, a.peau)}</div><span class="champ-titre">${L("Couleur des cheveux", "Hair colour")}</span><div class="pastilles-choix">${rond("ac", CHEVEUX, a.chev)}</div>${perso3d(a) ? `<span class="champ-titre">${L("Couleur des yeux", "Eye colour")}</span><div class="pastilles-choix">${rond("ay", YEUX, +a.yeux || 0)}</div>` : ""}
         <span class="champ-titre">${L("Longueur", "Length")}</span>${choix("al", [["Courts", "Short"], ["Mi-longs", "Medium"], ["Longs", "Long"]], lonDe(a))}<span class="champ-titre">${L("Coiffure", "Hairstyle")}</span>${choix("ak", COUPES, +a.coupe || 0)}${!perso3d(a) || Object.keys(IM3.calques).some(k => k.startsWith("P_")) ? `<span class="champ-titre">${L("Pose", "Pose")}</span>${choix("ao", NOMS_POSES.map(n => n.slice(1)), Math.max(0, NOMS_POSES.findIndex(n => n[0] === (a.pose || "auto"))))}` : ""}<p class="sh-aide">${L("L’apparence est gratuite. L’expression du visage suit ta vitalité : entraîne-toi pour garder le sourire.", "Looks are free. The facial expression follows your vitality: train to keep the smile.")}</p></div>`
       : (vis => (cat => `<div class="moi-cats" role="group" aria-label="${L("Catégories", "Categories")}">${FAMILLES[moiVue].map(([f, fr, en]) => `<button data-cat="${f}" aria-pressed="${f === cat}">${L(fr, en)}<small>${vis(f).filter(x => possede(x[0], B)).length}/${vis(f).length}</small></button>`).join("")}</div>
-      <div class="articles">${vis(cat).map(carte).join("")}</div>`)(moiCat[moiVue] || FAMILLES[moiVue][0][0]))(f => ARTICLES.filter(x => x[1] === f && (typeof articleVisible !== "function" || articleVisible(x, B)))) + `<p class="sh-aide">${L("Un appui pour essayer, un second pour acheter. Tes XP dépensés ne font jamais baisser ton niveau. 🔒 = récompense de niveau, 🏆 = exploit, île ou ligue à atteindre. Les ◆ gagnés sur l’île de la saison s’ajoutent à ton solde.", "Tap once to try, again to buy. Spending XP never lowers your level. 🔒 = level reward, 🏆 = feat, isle or league to reach. The ◆ won on the season’s isle add to your balance.")}</p>`}
+      <div class="articles">${vis(cat).map(carte).join("")}</div>`)(moiCat[moiVue] || FAMILLES[moiVue][0][0]))(f => ARTICLES.filter(x => x[1] === f && (typeof articleVisible !== "function" || articleVisible(x, B)))) + `<p class="sh-aide">${L("Un appui pour essayer, un second pour acheter. Tes XP dépensés ne font jamais baisser ton niveau. 🔒 = récompense de niveau, 🏆 = exploit, île ou ligue à atteindre. Les ◆ gagnés sur l’île et avec ta ligue s’ajoutent à ton solde.", "Tap once to try, again to buy. Spending XP never lowers your level. 🔒 = level reward, 🏆 = feat, isle or league to reach. The ◆ won on the isle and with your league add to your balance.")}</p>`}
     ${essai && article(essai) ? (x => `<div class="moi-barre"><span aria-live="polite">${L("Essayage", "Trying on")}<b>${L(x[2], x[3])}</b></span><button class="toggle contour" data-annule="1">${L("Retirer", "Remove")}</button>${x[4] > 0 ? `<button class="toggle" data-art="${x[0]}"${pts < x[4] ? " disabled" : ""}>${pts < x[4] ? L("Il manque", "Need") + " ◆ " + (x[4] - pts) : L("Acheter", "Buy") + " ◆ " + x[4]}</button>` : `<small>${x[4] === "x" ? "🏆 " + L(...EXPLOITS[x[0]]) : "🔒 " + L("Niveau", "Level") + " " + -x[4]}</small>`}</div>`)(article(essai)) : ""}
-    <button class="toggle contour moi-partage" data-partage="1">📸 ${L("Partager mon personnage", "Share my character")}</button><div id="shAide"></div>
-    <button class="toggle moi-retour" id="moiRetour">← ${L("Retour à l’accueil", "Back to home")}</button>`;
+    <button class="toggle contour moi-partage" data-partage="1">📸 ${L("Partager mon personnage", "Share my character")}</button><div id="shAide"></div>`;
   // en bas de la page, après la boutique : revenir à l'accueil sans remonter jusqu'à la barre de navigation
   $("moiRetour").onclick = () => retour(() => ecran("menu", () => scrollTo(0, 0)));
   if (ecranCourant !== "moi") ecran("moi");

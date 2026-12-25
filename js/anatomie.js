@@ -155,6 +155,7 @@ const rm1 = (kg, r) => Math.round(kg * (1 + r / 30));
 function exosCharges() {   // exercices de travail de la séance (hors échauffement et retour au calme), sans doublon
   if (routine.gym) return [...new Set(routine.plan.filter(q => q.serie || q.presc && !q.lab.includes(L("Séries d’approche", "Warm-up sets"))).map(q => q.id))];
   if (routine.salle) return [...new Set(ids)];
+  if (routine.plan) return [...new Set(routine.plan.filter(q => q.g && q.g.kg && besoins(q.id).flat().some(k => ["halteres", "kettlebell", "barre", "salle"].includes(k))).map(q => q.id))];
   return [];
 }
 // charge conseillée pour la prochaine fois : +2,5 kg (1 kg sous 20 kg) si le haut de la fourchette de répétitions a été atteint, sinon la même
@@ -188,7 +189,7 @@ function brancherCharges() {
       res.push(`<li><b>${EXERCICES[id].nom}</b> : ${kg} kg × ${r} · ${L("force max estimée", "estimated max")} ${now} kg${avant && now > avant ? ` <em>🏆 ${L("record", "record")} (+${now - avant} kg)</em>` : ""}${sug}</li>`); });
     if (!res.length) { $("ckRes").innerHTML = `<p class="vide">${L("Renseigne au moins une charge.", "Enter at least one weight.")}</p>`; return; }
     stocker("charges", JSON.stringify(h.slice(-2000)));
-    $("ckOk").remove(); $("ckRes").innerHTML = `<ul class="carnet-res">${res.join("")}</ul><p class="aide">${L("Retrouve tes courbes dans « Mes progrès ».", "Find your charts in “My progress”.")}</p>`;
+    $("ckOk").remove(); $("ckRes").innerHTML = `<ul class="carnet-res">${res.join("")}</ul><p class="aide">${L("Retrouve tes courbes dans Moi → Mes statistiques → Progrès.", "Find your charts in Me → My statistics → Progress.")}</p>`;
     bip(880, 120, .12, "sine"); bip(1175, 160, .12, "sine", .12);
   };
 }
